@@ -1,0 +1,170 @@
+import { api } from "../../app/api";
+
+const residents = ({ deviceId }) => [{ type: "Residents", id: deviceId }];
+const guests = ({ deviceId }) => [{ type: "GuestPins", id: deviceId }];
+const base = (deviceId) => `/devices/${deviceId}`;
+
+const gateApi = api.injectEndpoints({
+  endpoints: (b) => ({
+    getDevice: b.query({
+      query: (id) => base(id),
+      providesTags: (_r, _e, id) => [{ type: "Device", id }, "Device"],
+    }),
+    getLog: b.query({
+      query: (id) => `${base(id)}/log`,
+      providesTags: (_r, _e, id) => [{ type: "Log", id }],
+    }),
+    updateDevice: b.mutation({
+      query: ({ deviceId, ...body }) => ({
+        url: base(deviceId),
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: ["Device", "Location"],
+    }),
+    getDeviceSettings: b.query({
+      query: (deviceId) => `${base(deviceId)}/settings`,
+      providesTags: (_r, _e, deviceId) => [
+        { type: "DeviceSettings", id: deviceId },
+      ],
+    }),
+    updateDeviceSettings: b.mutation({
+      query: ({ deviceId, ...body }) => ({
+        url: `${base(deviceId)}/settings`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: (_r, _e, { deviceId }) => [
+        { type: "DeviceSettings", id: deviceId },
+        { type: "Device", id: deviceId },
+      ],
+    }),
+    getResidents: b.query({
+      query: (deviceId) => `${base(deviceId)}/residents`,
+      transformResponse: (data) => data.residents,
+      providesTags: (_r, _e, deviceId) => [{ type: "Residents", id: deviceId }],
+    }),
+    addResident: b.mutation({
+      query: ({ deviceId, ...body }) => ({
+        url: `${base(deviceId)}/residents`,
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: (_r, _e, a) => residents(a),
+    }),
+    editResident: b.mutation({
+      query: ({ deviceId, residentId, ...body }) => ({
+        url: `${base(deviceId)}/residents/${residentId}`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: (_r, _e, a) => residents(a),
+    }),
+    setResidentBlocked: b.mutation({
+      query: ({ deviceId, residentId, blocked }) => ({
+        url: `${base(deviceId)}/residents/${residentId}/${blocked ? "block" : "unblock"}`,
+        method: "POST",
+      }),
+      invalidatesTags: (_r, _e, a) => residents(a),
+    }),
+    deleteResident: b.mutation({
+      query: ({ deviceId, residentId }) => ({
+        url: `${base(deviceId)}/residents/${residentId}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: (_r, _e, a) => residents(a),
+    }),
+    addPin: b.mutation({
+      query: ({ deviceId, residentId, ...body }) => ({
+        url: `${base(deviceId)}/residents/${residentId}/pins`,
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: (_r, _e, a) => residents(a),
+    }),
+    addCard: b.mutation({
+      query: ({ deviceId, residentId, ...body }) => ({
+        url: `${base(deviceId)}/residents/${residentId}/cards`,
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: (_r, _e, a) => residents(a),
+    }),
+    learnCard: b.mutation({
+      query: ({ deviceId, residentId }) => ({
+        url: `${base(deviceId)}/residents/${residentId}/cards/learn`,
+        method: "POST",
+      }),
+    }),
+    cancelLearn: b.mutation({
+      query: ({ deviceId }) => ({
+        url: `${base(deviceId)}/cards/learn/cancel`,
+        method: "POST",
+      }),
+    }),
+    setCredentialPaused: b.mutation({
+      query: ({ deviceId, credentialId, paused }) => ({
+        url: `${base(deviceId)}/credentials/${credentialId}`,
+        method: "PATCH",
+        body: { paused },
+      }),
+      invalidatesTags: (_r, _e, a) => residents(a),
+    }),
+    removeCredential: b.mutation({
+      query: ({ deviceId, credentialId }) => ({
+        url: `${base(deviceId)}/credentials/${credentialId}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: (_r, _e, a) => residents(a),
+    }),
+    getGuestPins: b.query({
+      query: (deviceId) => `${base(deviceId)}/guest-pins`,
+      providesTags: (_r, _e, deviceId) => [{ type: "GuestPins", id: deviceId }],
+    }),
+    addGuestPin: b.mutation({
+      query: ({ deviceId, ...body }) => ({
+        url: `${base(deviceId)}/guest-pins`,
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: (_r, _e, a) => guests(a),
+    }),
+    setGuestPinStatus: b.mutation({
+      query: ({ deviceId, guestPinId, allow }) => ({
+        url: `${base(deviceId)}/guest-pins/${guestPinId}/${allow ? "allow" : "block"}`,
+        method: "POST",
+      }),
+      invalidatesTags: (_r, _e, a) => guests(a),
+    }),
+    deleteGuestPin: b.mutation({
+      query: ({ deviceId, guestPinId }) => ({
+        url: `${base(deviceId)}/guest-pins/${guestPinId}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: (_r, _e, a) => guests(a),
+    }),
+  }),
+});
+
+export const {
+  useGetDeviceQuery,
+  useGetLogQuery,
+  useGetDeviceSettingsQuery,
+  useUpdateDeviceSettingsMutation,
+  useUpdateDeviceMutation,
+  useGetResidentsQuery,
+  useAddResidentMutation,
+  useEditResidentMutation,
+  useSetResidentBlockedMutation,
+  useDeleteResidentMutation,
+  useAddPinMutation,
+  useAddCardMutation,
+  useLearnCardMutation,
+  useCancelLearnMutation,
+  useSetCredentialPausedMutation,
+  useRemoveCredentialMutation,
+  useGetGuestPinsQuery,
+  useAddGuestPinMutation,
+  useSetGuestPinStatusMutation,
+  useDeleteGuestPinMutation,
+} = gateApi;

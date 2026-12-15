@@ -1,0 +1,369 @@
+import { describe, test, expect, vi, beforeEach } from "vitest";
+import { screen, within, waitFor, act } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { mockFetch, renderApp, device } from "../../test/utils";
+import { generatePin } from "./pin";
+import { emitServer } from "../../test/socketMock";
+
+vi.mock("socket.io-client", async () => ({
+  io: (await import("../../test/socketMock")).ioMock,
+}));
+
+const v25 = {
+  version: 25,
+  flatCallExample: "14#",
+  pinLength: { min: 4, max: 8 },
+  duress: "checkbox",
+};
+const v26 = {
+  version: 26,
+  flatCallExample: "*14#",
+  pinLength: { min: 4, max: 8 },
+  duress: "reversedPin",
+};
+
+const residents = [
+  {
+    id: 1,
+    flat: "12",
+    name: "Mostafa",
+    phone: null,
+    blocked: false,
+    credentials: [{ id: 11, type: "card", value: "66927383", paused: false }],
+  },
+  {
+    id: 3,
+    flat: "15",
+    name: "Khaled",
+    phone: "0101 234 5678",
+    blocked: true,
+    credentials: [{ id: 31, type: "pin", value: "••••71", paused: false }],
+  },
+];
+const guestPins = [
+  {
+    id: 1,
+    name: "Delivery",
+    pin: "4821",
+    oneUse: true,
+    expiresAt: null,
+    status: "active",
+    usedAt: null,
+  },
+  {
+    id: 2,
+    name: "Plumber",
+    pin: "7390",
+    oneUse: true,
+    expiresAt: null,
+    status: "used",
+    usedAt: new Date().toISOString(),
+  },
+];
+
+let sent;
+async function setup(rules = v25, extra = {}) {
+  sent = [];
+  const record = (status, body) => async (req) => {
+    sent.push([
+      `${req.method} ${new URL(req.url).pathname}`,
+      req.method === "DELETE" || !req.headers.get("content-type")
+        ? null
+        : await req.json().catch(() => null),
+    ]);
+    return [status, body];
+  };
+  mockFetch({
+    "GET /api/me": { name: "K" },
+    "GET /api/devices/1": device({ status: "unlocked", rules }),
+    "GET /api/devices/1/residents": { residents },
+    "GET /api/devices/1/guest-pins": guestPins,
+    "POST /api/devices/1/residents": record(201, { id: 9 }),
+    "PATCH /api/devices/1/residents/1": record(200, {}),
+    "POST /api/devices/1/residents/1/pins": record(201, {}),
+    "POST /api/devices/1/residents/1/cards": record(201, {}),
+    "POST /api/devices/1/residents/1/cards/learn": record(204),
+    "POST /api/devices/1/cards/learn/cancel": record(204),
+    "PATCH /api/devices/1/credentials/11": record(204),
+    "POST /api/devices/1/guest-pins/1/block": record(200, {}),
+    "DELETE /api/devices/1/guest-pins/1": record(204),
+    "POST /api/devices/1/guest-pins": record(201, {}),
+    ...extra,
+  });
+  renderApp("/devices/1");
+  return userEvent
+    .setup()
+    .click(await screen.findByRole("tab", { name: "Family & users" }));
+}
+
+const resident = (name) => screen.findByRole("article", { name });
+
+describe("Gate page", () => {
+  beforeEach(() => vi.restoreAllMocks());
+
+  test("status card, guest PINs and residents as in the design", async () => {
+    await setup();
+    expect(
+      await screen.findByRole("button", { name: "Open Main Gate" }),
+    ).toBeEnabled();
+    expect(screen.getByText("Unlocked")).toBeInTheDocument();
+    const active = await screen.findByRole("article", {
+      name: "Guest PIN Delivery",
+    });
+    expect(within(active).getByText("One use, no expiry")).toBeInTheDocument();
+    expect(
+      within(active).getByRole("button", { name: "Block" }),
+    ).toBeInTheDocument();
+    const used = screen.getByRole("article", { name: "Guest PIN Plumber" });
+    expect(
+      within(used).getByText(/^Used at \d\d:\d\d today$/),
+    ).toBeInTheDocument();
+    expect(
+      within(used).getByRole("button", { name: "Allow again" }),
+    ).toBeInTheDocument();
+    const k = await resident("Flat 15, Khaled");
+    expect(within(k).getByText("Blocked")).toBeInTheDocument();
+    expect(
+      within(k).getByRole("button", { name: "Unblock" }),
+    ).toBeInTheDocument();
+    expect(
+      within(await resident("Flat 12, Mostafa")).getByText("No phone"),
+    ).toBeInTheDocument();
+  });
+
+  test("resident search matches name, flat or phone", async () => {
+    const user = userEvent.setup();
+    await setup();
+    await resident("Flat 12, Mostafa");
+    await user.type(
+      screen.getByRole("searchbox", { name: "Search residents" }),
+      "0101",
+    );
+    expect(
+      screen.queryByRole("article", { name: "Flat 12, Mostafa" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("article", { name: "Flat 15, Khaled" }),
+    ).toBeInTheDocument();
+  });
+
+  test("add resident sends flat, name and phone; edit is prefilled", async () => {
+    const user = userEvent.setup();
+    await setup();
+    await user.click(
+      await screen.findByRole("button", { name: "+ Add resident" }),
+    );
+    let dlg = screen.getByRole("dialog", { name: "Add resident" });
+    await user.type(within(dlg).getByLabelText(/Flat/), "21");
+    expect(
+      within(dlg).getByText(/call this flat with 21#/),
+    ).toBeInTheDocument();
+    await user.type(within(dlg).getByLabelText("Full name"), "Test Person");
+    await user.click(within(dlg).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(sent).toContainEqual([
+        "POST /api/devices/1/residents",
+        { flat: "21", name: "Test Person" },
+      ]),
+    );
+
+    await user.click(
+      within(await resident("Flat 12, Mostafa")).getByRole("button", {
+        name: "Edit",
+      }),
+    );
+    dlg = screen.getByRole("dialog", { name: "Edit resident" });
+    expect(within(dlg).getByLabelText("Full name")).toHaveValue("Mostafa");
+  });
+
+  test("v25: PIN with duress checkbox", async () => {
+    const user = userEvent.setup();
+    await setup(v25);
+    await user.click(
+      within(await resident("Flat 12, Mostafa")).getByRole("button", {
+        name: "+ PIN",
+      }),
+    );
+    const dlg = screen.getByRole("dialog", { name: "New PIN for Mostafa" });
+    await user.click(within(dlg).getByRole("button", { name: "Generate" }));
+    expect(within(dlg).getByLabelText("PIN (digits only)").value).toMatch(
+      /^\d{6}$/,
+    );
+    await user.clear(within(dlg).getByLabelText("PIN (digits only)"));
+    await user.type(within(dlg).getByLabelText("PIN (digits only)"), "44a55");
+    await user.click(within(dlg).getByRole("checkbox", { name: /Duress PIN/ }));
+    await user.click(within(dlg).getByRole("button", { name: "Save PIN" }));
+    await waitFor(() =>
+      expect(sent).toContainEqual([
+        "POST /api/devices/1/residents/1/pins",
+        { pin: "4455", duress: true },
+      ]),
+    );
+  });
+
+  test("v26: no duress checkbox, explains the reversed PIN instead", async () => {
+    const user = userEvent.setup();
+    await setup(v26);
+    await user.click(
+      within(await resident("Flat 12, Mostafa")).getByRole("button", {
+        name: "+ PIN",
+      }),
+    );
+    const dlg = screen.getByRole("dialog", { name: "New PIN for Mostafa" });
+    expect(within(dlg).queryByRole("checkbox")).toBeNull();
+    expect(
+      within(dlg).getByText(/type this PIN backwards/),
+    ).toBeInTheDocument();
+  });
+
+  test("card: the keypad enrols it; progress comes from live updates", async () => {
+    const user = userEvent.setup();
+    await setup();
+    await user.click(
+      within(await resident("Flat 12, Mostafa")).getByRole("button", {
+        name: "+ Card",
+      }),
+    );
+    const dlg = screen.getByRole("dialog", { name: "Add card for Mostafa" });
+    await user.click(within(dlg).getByRole("button", { name: "Start (30 s)" }));
+    await waitFor(() =>
+      expect(sent.map((s) => s[0])).toContain(
+        "POST /api/devices/1/residents/1/cards/learn",
+      ),
+    );
+    const live = (enroll) =>
+      act(() =>
+        emitServer("device:state", {
+          id: 1,
+          status: "closed",
+          online: true,
+          enroll,
+        }),
+      );
+    live({ active: true, residentId: 1, left: 24, last: null });
+    expect(
+      await within(dlg).findByRole("button", {
+        name: "Waiting for card… 24 s",
+      }),
+    ).toBeDisabled();
+    live({ active: false, residentId: 1, left: 0, last: "3245383709" });
+    expect(
+      await within(dlg).findByText("Card added: 3245383709"),
+    ).toBeInTheDocument();
+    expect(within(dlg).queryByRole("textbox")).toBeNull();
+    expect(within(dlg).queryByRole("button", { name: "Save card" })).toBeNull();
+    await user.click(within(dlg).getByRole("button", { name: "Done" }));
+    expect(
+      screen.queryByRole("dialog", { name: "Add card for Mostafa" }),
+    ).toBeNull();
+    expect(sent.map((s) => s[0])).not.toContain(
+      "POST /api/devices/1/residents/1/cards",
+    );
+  });
+
+  test("card: closing while the keypad waits cancels the enrolment; typed number is saved", async () => {
+    const user = userEvent.setup();
+    await setup();
+    await user.click(
+      within(await resident("Flat 12, Mostafa")).getByRole("button", {
+        name: "+ Card",
+      }),
+    );
+    let dlg = screen.getByRole("dialog", { name: "Add card for Mostafa" });
+    await user.click(within(dlg).getByRole("button", { name: "Start (30 s)" }));
+    await within(dlg).findByRole("button", { name: /Waiting for card/ });
+    await user.click(within(dlg).getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(sent.map((s) => s[0])).toContain(
+        "POST /api/devices/1/cards/learn/cancel",
+      ),
+    );
+
+    await user.click(
+      within(await resident("Flat 12, Mostafa")).getByRole("button", {
+        name: "+ Card",
+      }),
+    );
+    dlg = screen.getByRole("dialog", { name: "Add card for Mostafa" });
+    await user.type(
+      within(dlg).getByRole("textbox", { name: /Or type the card number/ }),
+      "3245383709",
+    );
+    await user.click(within(dlg).getByRole("button", { name: "Save card" }));
+    await waitFor(() =>
+      expect(sent).toContainEqual([
+        "POST /api/devices/1/residents/1/cards",
+        { card: "3245383709" },
+      ]),
+    );
+  });
+
+  test("pause a card; block a guest PIN; delete needs confirmation", async () => {
+    const user = userEvent.setup();
+    await setup();
+    await user.click(
+      within(await resident("Flat 12, Mostafa")).getByRole("button", {
+        name: "Pause Card 66927383",
+      }),
+    );
+    await waitFor(() =>
+      expect(sent).toContainEqual([
+        "PATCH /api/devices/1/credentials/11",
+        { paused: true },
+      ]),
+    );
+
+    const g = screen.getByRole("article", { name: "Guest PIN Delivery" });
+    await user.click(within(g).getByRole("button", { name: "Block" }));
+    await waitFor(() =>
+      expect(sent.map((s) => s[0])).toContain(
+        "POST /api/devices/1/guest-pins/1/block",
+      ),
+    );
+
+    await user.click(within(g).getByRole("button", { name: "Delete" }));
+    let ask = await screen.findByRole("dialog", { name: "Are you sure?" });
+    expect(
+      within(ask).getByText(/Delete guest PIN "Delivery"/),
+    ).toBeInTheDocument();
+    await user.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(sent.map((s) => s[0])).not.toContain(
+      "DELETE /api/devices/1/guest-pins/1",
+    );
+    await user.click(within(g).getByRole("button", { name: "Delete" }));
+    ask = await screen.findByRole("dialog", { name: "Are you sure?" });
+    await user.click(within(ask).getByRole("button", { name: "Delete" }));
+    await waitFor(() =>
+      expect(sent.map((s) => s[0])).toContain(
+        "DELETE /api/devices/1/guest-pins/1",
+      ),
+    );
+  });
+
+  test("new guest PIN sends name, PIN and a future expiry", async () => {
+    const user = userEvent.setup();
+    await setup();
+    await user.click(await screen.findByRole("button", { name: "+ New PIN" }));
+    const dlg = screen.getByRole("dialog", { name: "New guest PIN" });
+    await user.type(within(dlg).getByLabelText("Name"), "Courier");
+    await user.click(within(dlg).getByRole("button", { name: "Save PIN" }));
+    await waitFor(() =>
+      expect(
+        sent.find((s) => s[0] === "POST /api/devices/1/guest-pins"),
+      ).toBeTruthy(),
+    );
+    const body = sent.find((s) => s[0] === "POST /api/devices/1/guest-pins")[1];
+    expect(body.name).toBe("Courier");
+    expect(body.pin).toMatch(/^\d{6}$/);
+    expect(new Date(body.expiresAt) > new Date()).toBe(true);
+  });
+});
+
+test("generatePin respects limits and avoids palindromes under reversed-PIN duress", () => {
+  expect(generatePin({ pinLength: { min: 4, max: 5 } })).toMatch(/^\d{5}$/);
+  expect(generatePin({ pinLength: { min: 8, max: 10 } })).toMatch(/^\d{8}$/);
+  for (let i = 0; i < 200; i++) {
+    const p = generatePin({ ...v26, pinLength: { min: 4, max: 4 } });
+    expect([...p].reverse().join("")).not.toBe(p);
+  }
+});

@@ -1,0 +1,77 @@
+import { useState } from 'react'
+import Dialog from '../../components/Dialog'
+import { useAddDeviceMutation, useAddLocationMutation, useGetLocationsQuery } from './devicesApi'
+import { errorMessage } from '../../app/api'
+import { useT } from '../../i18n'
+
+const NEW = 'new'
+const empty = { name: '', locationId: '', newLocation: '', url: 'http://', username: 'admin', password: '' }
+
+export default function AddDeviceDialog({ open, onClose }) {
+  const { data: locations = [] } = useGetLocationsQuery()
+  const [addLocation, locState] = useAddLocationMutation()
+  const [addDevice, devState] = useAddDeviceMutation()
+  const [form, setForm] = useState(empty)
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
+  const t = useT()
+  const locationId = form.locationId || (locations.length ? String(locations[0].id) : NEW)
+  const busy = locState.isLoading || devState.isLoading
+  const error = devState.error || locState.error
+
+  const close = () => {
+    setForm(empty)
+    devState.reset()
+    locState.reset()
+    onClose()
+  }
+
+  const submit = async (e) => {
+    e.preventDefault()
+    try {
+      const locId = locationId === NEW ? (await addLocation({ name: form.newLocation }).unwrap()).id : Number(locationId)
+      await addDevice({ name: form.name, locationId: locId, url: form.url, username: form.username, password: form.password }).unwrap()
+      close()
+    } catch {
+      /* shown below */
+    }
+  }
+
+  return (
+    <Dialog open={open} title={t('Add device')} onClose={close}>
+      <form className="stack" onSubmit={submit}>
+        <label className="field">{t('Name')}
+          <input value={form.name} onChange={set('name')} placeholder="Main Gate" required maxLength={60} />
+        </label>
+        <label className="field">{t('Location')}
+          <select value={locationId} onChange={set('locationId')}>
+            {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            <option value={NEW}>{t('New location…')}</option>
+          </select>
+        </label>
+        {locationId === NEW && (
+          <label className="field">{t('New location name')}
+            <input value={form.newLocation} onChange={set('newLocation')} placeholder="Alex" required maxLength={60} />
+          </label>
+        )}
+        <label className="field">{t('Device address')}
+          <input value={form.url} onChange={set('url')} placeholder="http://192.168.1.166" required inputMode="url" />
+          <span className="hint">{t('Its address on the building Wi-Fi.')}</span>
+        </label>
+        <div className="row-2">
+          <label className="field">{t('User')}
+            <input value={form.username} onChange={set('username')} required autoComplete="off" />
+          </label>
+          <label className="field">{t('Web password')}
+            <input type="password" value={form.password} onChange={set('password')} required autoComplete="new-password" />
+          </label>
+        </div>
+        <p className="hint">{t('We check that the app can reach the device before saving.')}</p>
+        {error && <p className="error" role="alert">{t(errorMessage(error))}</p>}
+        <div className="dialog-actions">
+          <button type="button" className="btn btn-outline" onClick={close}>{t('Cancel')}</button>
+          <button className="btn btn-primary" disabled={busy}>{busy ? t('Checking device…') : t('Save')}</button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}

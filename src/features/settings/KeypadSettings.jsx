@@ -1,0 +1,332 @@
+import { useEffect, useState } from "react";
+import {
+  useGetDeviceSettingsQuery,
+  useUpdateDeviceSettingsMutation,
+} from "../gate/gateApi";
+import { errorMessage } from "../../app/api";
+import { useT } from "../../i18n";
+
+const ALARMS = [
+  ["Wrong PINs", "Wrong PINs in a row", "", [1, 50]],
+  ["Door left open", "Door open longer than", "min", [1, 240]],
+  ["Forced door", "Door opened with no allowed entry just before"],
+  ["Tamper", "Keypad taken off the wall or opened"],
+  ["Keypad offline", "Keypad not answering for", "s", [10, 3600]],
+  ["Restart", "Gate restarted or power came back"],
+  ["Exit button stuck", "Exit input held on for", "s", [5, 3600]],
+  ["Refused code", "Blocked, expired or already used code tried"],
+  ["Duress PIN", "A duress PIN was used (gate opens, silent alarm)"],
+  ["Clock not set", "Clock still not set after", "min", [1, 1440]],
+  ["Storage almost full", "Storage above", "%", [50, 100]],
+  ["Board too hot", "Board temperature above", "°C", [40, 120]],
+];
+const KEYS = [
+  "lockAfter",
+  "lockFirstMin",
+  "lockMaxMin",
+  "minPin",
+  "exitOpens",
+  "exitWaitMs",
+  "keypadAlarmSec",
+  "quietOn",
+  "quietFrom",
+  "quietTo",
+];
+
+const toTime = (m) =>
+  `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const fromTime = (v) => {
+  const [h, m] = (v || "0:0").split(":").map(Number);
+  return h * 60 + m;
+};
+
+export function changesBetween(base, form) {
+  const out = {};
+  for (const k of KEYS) if (form[k] !== base[k]) out[k] = form[k];
+  const alarms = form.alarms
+    .map((a, i) => {
+      const c = Object.fromEntries(
+        ["on", "keypad", "limit"]
+          .filter((k) => a[k] !== base.alarms[i][k])
+          .map((k) => [k, a[k]]),
+      );
+      return Object.keys(c).length ? { id: a.id, ...c } : null;
+    })
+    .filter(Boolean);
+  if (alarms.length) out.alarms = alarms;
+  return out;
+}
+
+export default function KeypadSettings({ device, targets }) {
+  const t = useT();
+  const { data: base, error: loadError } = useGetDeviceSettingsQuery(device.id);
+  const [update] = useUpdateDeviceSettingsMutation();
+  const [form, setForm] = useState(null);
+  const [status, setStatus] = useState(null);
+
+  useEffect(() => {
+    if (base) setForm(base);
+  }, [base]);
+
+  if (loadError)
+    return (
+      <p className="error" role="alert">
+        {t(errorMessage(loadError))}
+      </p>
+    );
+  if (!form)
+    return (
+      <p className="muted" role="status">
+        {t("Loading…")}
+      </p>
+    );
+
+  const set = (k, v) => {
+    setStatus(null);
+    setForm({ ...form, [k]: v });
+  };
+  const num = (k) => ({
+    type: "number",
+    required: true,
+    value: form[k],
+    onChange: (e) =>
+      set(k, e.target.value === "" ? "" : Number(e.target.value)),
+  });
+  const setAlarm = (i, k, v) => {
+    setStatus(null);
+    setForm({
+      ...form,
+      alarms: form.alarms.map((a, j) => (j === i ? { ...a, [k]: v } : a)),
+    });
+  };
+
+  const save = async (e) => {
+    e.preventDefault();
+    const changes = changesBetween(base, form);
+    if (!Object.keys(changes).length)
+      return setStatus({ ok: t("Nothing changed") });
+    if (form.lockMaxMin < form.lockFirstMin)
+      return setStatus({
+        errors: [t("Longest lock must be at least the first lock")],
+      });
+    setStatus({ busy: true });
+    const errors = [];
+    for (const d of targets) {
+      try {
+        await update({ deviceId: d.id, ...changes }).unwrap();
+      } catch (err) {
+        errors.push(`${d.name}: ${t(errorMessage(err))}`);
+      }
+    }
+    setStatus(
+      errors.length
+        ? { errors }
+        : {
+            ok:
+              targets.length > 1
+                ? t("Saved to {n} gates", { n: targets.length })
+                : t("Saved"),
+          },
+    );
+  };
+
+  const row = (label, control, extra) => (
+    <label className="set-row">
+      <span>{t(label)}</span>
+      {control}
+      {extra}
+    </label>
+  );
+  const sw = (k, label) =>
+    row(
+      label,
+      <input
+        type="checkbox"
+        className="switch"
+        checked={form[k]}
+        onChange={(e) => set(k, e.target.checked)}
+      />,
+    );
+
+  return (
+    <form
+      className="group-form"
+      onSubmit={save}
+      aria-label={t("Keypad and alarms")}
+    >
+      <h3 className="group-title">{t("Keypad security")}</h3>
+      <div className="group">
+        {row(
+          "Lock after wrong PINs",
+          <input {...num("lockAfter")} min="0" max="20" />,
+        )}
+        {row(
+          "First lock (min)",
+          <input {...num("lockFirstMin")} min="1" max="1440" />,
+        )}
+        {row(
+          "Longest lock (min)",
+          <input {...num("lockMaxMin")} min="1" max="1440" />,
+        )}
+        {row(
+          "Shortest PIN for new PINs",
+          <select
+            value={form.minPin}
+            onChange={(e) => set("minPin", Number(e.target.value))}
+          >
+            {[4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => (
+              <option key={n} value={n}>
+                {t("{n} digits", { n })}
+              </option>
+            ))}
+          </select>,
+        )}
+      </div>
+      <p className="group-foot">
+        {t(
+          "Wrong PINs lock the keypad. Each further lock doubles the time, up to the longest lock. Cards and flat calls still work.",
+        )}{" "}
+        {t("0 = never")}
+      </p>
+
+      <h3 className="group-title">{t("Exit button")}</h3>
+      <div className="group">
+        {sw("exitOpens", "Exit button opens the gate")}
+        {row(
+          "Wait between openings (ms)",
+          <input {...num("exitWaitMs")} min="0" max="60000" step="100" />,
+        )}
+      </div>
+      <p className="group-foot">
+        {t("Default {ms} ms", { ms: form.exitWaitDefaultMs })}
+      </p>
+
+      <h3 className="group-title">{t("Keypad alarm and quiet hours")}</h3>
+      <div className="group">
+        {row(
+          "Keypad alarm length (seconds)",
+          <input {...num("keypadAlarmSec")} min="5" max="600" />,
+        )}
+        {sw("quietOn", "Only raise alarms between these times")}
+        {row(
+          "From",
+          <input
+            type="time"
+            required
+            value={toTime(form.quietFrom)}
+            onChange={(e) => set("quietFrom", fromTime(e.target.value))}
+          />,
+        )}
+        {row(
+          "To",
+          <input
+            type="time"
+            required
+            value={toTime(form.quietTo)}
+            onChange={(e) => set("quietTo", fromTime(e.target.value))}
+          />,
+        )}
+      </div>
+      <p className="group-foot">
+        {t(
+          "Outside these times alarms only go to the history. Forced door, tamper and duress always raise an alarm.",
+        )}
+      </p>
+
+      <h3 className="group-title">{t("Alarms")}</h3>
+      <ul className="group" role="list">
+        {form.alarms.map((a, i) => {
+          const [name, what, unit, range] = ALARMS[a.id] ?? [
+            `Alarm ${a.id}`,
+            "",
+          ];
+          return (
+            <li key={a.id} className="set-row alarm-row">
+              <span className="alarm-text">
+                <span>{t(name)}</span>
+                <span className="muted small">{t(what)}</span>
+              </span>
+              {range && (
+                <span className="alarm-limit">
+                  <input
+                    type="number"
+                    required
+                    min={range[0]}
+                    max={range[1]}
+                    value={a.limit}
+                    aria-label={t("{name} limit", { name: t(name) })}
+                    onChange={(e) =>
+                      setAlarm(
+                        i,
+                        "limit",
+                        e.target.value === "" ? "" : Number(e.target.value),
+                      )
+                    }
+                  />
+                  {unit && <span className="muted small">{unit}</span>}
+                </span>
+              )}
+              <button
+                type="button"
+                className={`sound-btn${a.keypad ? " on" : ""}`}
+                aria-pressed={a.keypad}
+                aria-label={t("{name}: keypad sound", { name: t(name) })}
+                title={t("Keypad sound")}
+                onClick={() => setAlarm(i, "keypad", !a.keypad)}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4 9v6h4l5 4V5L8 9H4z" />
+                  {a.keypad ? (
+                    <path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" />
+                  ) : (
+                    <path d="m17 9 5 6M22 9l-5 6" />
+                  )}
+                </svg>
+              </button>
+              <input
+                type="checkbox"
+                className="switch"
+                checked={a.on}
+                aria-label={t("{name}: on", { name: t(name) })}
+                onChange={(e) => setAlarm(i, "on", e.target.checked)}
+              />
+            </li>
+          );
+        })}
+      </ul>
+      <p className="group-foot">
+        {t("The speaker button also sounds the alarm on the keypad.")}
+      </p>
+
+      {status?.errors && (
+        <ul className="error" role="alert">
+          {status.errors.map((m) => (
+            <li key={m}>{m}</li>
+          ))}
+        </ul>
+      )}
+      {status?.ok && (
+        <p className="ok-text" role="status">
+          {status.ok}
+        </p>
+      )}
+      <button className="btn btn-primary btn-lg" disabled={status?.busy}>
+        {status?.busy
+          ? t("Saving…")
+          : targets.length > 1
+            ? t("Save to all gates")
+            : t("Save")}
+      </button>
+    </form>
+  );
+}

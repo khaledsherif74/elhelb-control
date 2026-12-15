@@ -1,0 +1,62 @@
+/* Design tokens: iOS system colors around our brand blue. Dark overrides below: data-theme=dark, or system preference. */
+:root {
+  --primary: #1e5fd8;
+  --primary-hover: #164aae;
+  --primary-soft: #e6eefb;
+  --primary-ring: #3473e0;
+  --bg: #f2f2f7;          /* iOS grouped background */
+  --card: #ffffff;
+  --text: #000000;
+  --text-2: #3c3c43;
+  --muted: #6d6d72;       /* secondary label, 4.5:1 on --bg */
+  --faint: #8e8e93;       /* chevrons and icons only */
+  --border: #c6c6c8;
+  --divider: #e5e5ea;     /* iOS separator */
+  --fill: #e3e3e8;        /* search fields, segmented track, switch off */
+  --danger: #d70015;      /* iOS red, accessible on white */
+  --danger-border: #ffc9c6;
+  --danger-badge: #ff3b30;
+  --ok: #34c759;
+  --ok-soft: #e3f7e8;
+  --ok-text: #248a3d;
+
+  --closed-bg: #e6eefb;
+  --closed-fg: #1e5fd8;
+  --unlocked-bg: #fff5d6;
+  --unlocked-fg: #a05a00;
+  --unlocked-text: #8a5300;
+  --open-bg: #fff0e0;
+  --open-fg: #c93400;
+  --open-text: #c93400;
+  --offline-bg: #e5e5ea;
+  --offline-fg: #6d6d72;
+  --offline-dot: #aeaeb2;
+
+  --radius-card: 14px;
+  --radius-ctl: 10px;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', Inter, 'Segoe UI', Tahoma, system-ui, sans-serif; /* Inter has no Arabic glyphs */
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Dark (iOS dark grouped) */
+:root[data-theme='dark'] {
+  --primary: #4c8dff; --primary-hover: #6ea2ff; --primary-soft: #16294a; --primary-ring: #2f5fb8;
+  --bg: #000000; --card: #1c1c1e; --text: #ffffff; --text-2: #ebebf5; --muted: #98989f; --faint: #8d8d93;
+  --border: #38383a; --divider: #38383a; --fill: #2c2c2e; --danger: #ff6961; --danger-border: #5c2622; --ok: #30d158; --ok-soft: #12351d; --ok-text: #30d158;
+  --closed-bg: #16294a; --closed-fg: #7aa5f5; --unlocked-bg: #3a2f10; --unlocked-fg: #ffd60a; --unlocked-text: #ffd60a;
+  --open-bg: #3d2315; --open-fg: #ff9f0a; --open-text: #ff9f0a; --offline-bg: #2c2c2e; --offline-fg: #98989f; --offline-dot: #636366;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] {
+    --primary: #4c8dff; --primary-hover: #6ea2ff; --primary-soft: #16294a; --primary-ring: #2f5fb8;
+    --bg: #000000; --card: #1c1c1e; --text: #ffffff; --text-2: #ebebf5; --muted: #98989f; --faint: #8d8d93;
+    --border: #38383a; --divider: #38383a; --fill: #2c2c2e; --danger: #ff6961; --danger-border: #5c2622; --ok: #30d158; --ok-soft: #12351d; --ok-text: #30d158;
+    --closed-bg: #16294a; --closed-fg: #7aa5f5; --unlocked-bg: #3a2f10; --unlocked-fg: #ffd60a; --unlocked-text: #ffd60a;
+    --open-bg: #3d2315; --open-fg: #ff9f0a; --open-text: #ff9f0a; --offline-bg: #2c2c2e; --offline-fg: #98989f; --offline-dot: #636366;
+    color-scheme: dark;
+  }
+}
