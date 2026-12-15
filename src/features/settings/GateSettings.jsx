@@ -1,17 +1,18 @@
 import { useState } from "react";
 import { useGetDevicesQuery } from "../devices/devicesApi";
 import { useGetDeviceQuery } from "../gate/gateApi";
-import GateSettingsTab from "../gate/GateSettingsTab";
 import KeypadSettings from "./KeypadSettings";
 import { useT } from "../../i18n";
 
 const ALL = "all";
 
+// Pick one gate (its details and keypad settings, one Save) or "All gates" (keypad settings copied to every gate).
 export default function GateSettings() {
   const t = useT();
   const { data: devices = [] } = useGetDevicesQuery();
   const [picked, setPicked] = useState("");
   const all = picked === ALL;
+  // "All gates" starts from the first online gate's current values.
   const sourceId = all
     ? (devices.find((d) => d.online) ?? devices[0])?.id
     : Number(picked) || devices[0]?.id;
@@ -19,11 +20,11 @@ export default function GateSettings() {
   if (!devices.length) return null;
 
   return (
-    <section className="settings-section" aria-label={t("Gate settings")}>
-      <h2>{t("Gate")}</h2>
+    <section className="settings-section">
+      <h2>{t("Gate settings")}</h2>
       <div className="group">
         <label className="set-row">
-          <span>{t("Apply to")}</span>
+          <span>{t("Gate")}</span>
           <select
             value={all ? ALL : sourceId}
             onChange={(e) => setPicked(e.target.value)}
@@ -49,23 +50,13 @@ export default function GateSettings() {
           )}
         </p>
       )}
-      {device && !all && (
-        <GateSettingsTab key={`d${device.id}`} device={device} />
+      {device && (
+        <KeypadSettings
+          key={`k${device.id}${all}`}
+          device={device}
+          targets={all ? devices : [device]}
+        />
       )}
-      {device &&
-        (device.online ? (
-          <KeypadSettings
-            key={`k${device.id}${all}`}
-            device={device}
-            targets={all ? devices : [device]}
-          />
-        ) : (
-          <p className="muted">
-            {t(
-              "This gate is offline. Its keypad and alarm settings show when it is back.",
-            )}
-          </p>
-        ))}
     </section>
   );
 }

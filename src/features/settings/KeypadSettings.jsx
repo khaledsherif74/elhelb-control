@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import {
   useGetDeviceSettingsQuery,
+  useUpdateDeviceMutation,
   useUpdateDeviceSettingsMutation,
 } from "../gate/gateApi";
+import { useGetLocationsQuery } from "../devices/devicesApi";
 import { errorMessage } from "../../app/api";
 import { useT } from "../../i18n";
 
@@ -57,29 +59,22 @@ export function changesBetween(base, form) {
   return out;
 }
 
+// One form, one Save: a single gate's details (name, location: our DB) and its keypad and alarm
+// settings (on the device), or, for "All gates", the keypad settings copied to every gate.
 export default function KeypadSettings({ device, targets }) {
   const t = useT();
-  const { data: base, error: loadError } = useGetDeviceSettingsQuery(device.id);
+  const single = targets.length === 1;
+  const { data: base, error: loadError } = useGetDeviceSettingsQuery(device.id, { skip: !device.online });
+  const { data: locations = [] } = useGetLocationsQuery();
+  const [updateDevice] = useUpdateDeviceMutation();
   const [update] = useUpdateDeviceSettingsMutation();
+  const [details, setDetails] = useState({ name: device.name, locationId: String(device.location?.id ?? "") });
   const [form, setForm] = useState(null);
   const [status, setStatus] = useState(null);
 
   useEffect(() => {
     if (base) setForm(base);
   }, [base]);
-
-  if (loadError)
-    return (
-      <p className="error" role="alert">
-        {t(errorMessage(loadError))}
-      </p>
-    );
-  if (!form)
-    return (
-      <p className="muted" role="status">
-        {t("Loading…")}
-      </p>
-    );
 
   const set = (k, v) => {
     setStatus(null);
@@ -100,18 +95,33 @@ export default function KeypadSettings({ device, targets }) {
     });
   };
 
+  const setDetail = (k) => (e) => {
+    setStatus(null);
+    setDetails({ ...details, [k]: e.target.value });
+  };
+
   const save = async (e) => {
     e.preventDefault();
-    const changes = changesBetween(base, form);
-    if (!Object.keys(changes).length)
+    const changes = base && form ? changesBetween(base, form) : {};
+    const detailChanges = {};
+    if (single && details.name.trim() !== device.name) detailChanges.name = details.name.trim();
+    if (single && Number(details.locationId) !== device.location?.id) detailChanges.locationId = Number(details.locationId);
+    if (!Object.keys(changes).length && !Object.keys(detailChanges).length)
       return setStatus({ ok: t("Nothing changed") });
-    if (form.lockMaxMin < form.lockFirstMin)
+    if (form && form.lockMaxMin < form.lockFirstMin)
       return setStatus({
         errors: [t("Longest lock must be at least the first lock")],
       });
     setStatus({ busy: true });
     const errors = [];
-    for (const d of targets) {
+    if (Object.keys(detailChanges).length) {
+      try {
+        await updateDevice({ deviceId: device.id, ...detailChanges }).unwrap();
+      } catch (err) {
+        errors.push(t(errorMessage(err)));
+      }
+    }
+    for (const d of Object.keys(changes).length ? targets : []) {
       try {
         await update({ deviceId: d.id, ...changes }).unwrap();
       } catch (err) {
@@ -149,11 +159,31 @@ export default function KeypadSettings({ device, targets }) {
     );
 
   return (
-    <form
-      className="group-form"
-      onSubmit={save}
-      aria-label={t("Keypad and alarms")}
-    >
+    <form className="group-form" onSubmit={save} aria-label={t("Gate settings")}>
+      {single && (
+        <>
+          <h3 className="group-title">{t("Details")}</h3>
+          <div className="group">
+            {row("Device name", <input value={details.name} onChange={setDetail("name")} required maxLength={60} />)}
+            {row(
+              "Location",
+              <select value={details.locationId} onChange={setDetail("locationId")}>
+                {locations.map((l) => (
+                  <option key={l.id} value={l.id}>{l.name}</option>
+                ))}
+              </select>,
+            )}
+            {row("Firmware", <input value={device.firmware ? `v${device.firmware}` : "—"} readOnly tabIndex={-1} />)}
+          </div>
+        </>
+      )}
+      {!device.online && (
+        <p className="group-foot">{t("This gate is offline. Its keypad and alarm settings show when it is back.")}</p>
+      )}
+      {loadError && <p className="error group-foot" role="alert">{t(errorMessage(loadError))}</p>}
+      {device.online && !form && !loadError && <p className="muted group-foot" role="status">{t("Loading…")}</p>}
+      {form && (
+      <>
       <h3 className="group-title">{t("Keypad security")}</h3>
       <div className="group">
         {row(
@@ -307,6 +337,8 @@ export default function KeypadSettings({ device, targets }) {
       <p className="group-foot">
         {t("The speaker button also sounds the alarm on the keypad.")}
       </p>
+      </>
+      )}
 
       {status?.errors && (
         <ul className="error" role="alert">
@@ -323,9 +355,9 @@ export default function KeypadSettings({ device, targets }) {
       <button className="btn btn-primary btn-lg" disabled={status?.busy}>
         {status?.busy
           ? t("Saving…")
-          : targets.length > 1
-            ? t("Save to all gates")
-            : t("Save")}
+          : single
+            ? t("Save to {name}", { name: device.name })
+            : t("Save to all gates")}
       </button>
     </form>
   );

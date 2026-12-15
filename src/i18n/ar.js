@@ -385,4 +385,6 @@ export default {
   "The speaker button also sounds the alarm on the keypad.":
     "زر السماعة يطلق الإنذار على لوحة المفاتيح أيضًا.",
   "Save to all gates": "حفظ على كل البوابات",
+  Details: "التفاصيل",
+  "Save to {name}": "حفظ على {name}",
 };
