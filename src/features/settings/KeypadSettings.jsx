@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import {
   useGetDeviceSettingsQuery,
+  useNewLinkKeyMutation,
+  useRemoveLinkKeyMutation,
   useSwitchToAppLoginMutation,
   useUpdateDeviceMutation,
   useUpdateDeviceSettingsMutation,
@@ -8,7 +10,9 @@ import {
 import { useGetLocationsQuery } from "../devices/devicesApi";
 import { errorMessage } from "../../app/api";
 import { useT } from "../../i18n";
-import { promptText } from "../../components/AskHost";
+import { confirmAction, promptText } from "../../components/AskHost";
+import Dialog from "../../components/Dialog";
+import CloudLinkKey from "../devices/CloudLinkKey";
 
 const ALARMS = [
   ["Wrong PINs", "Wrong PINs in a row", "", [1, 50]],
@@ -65,6 +69,73 @@ function AppLoginRow({ device }) {
         )}
       </div>
       {error && <p className="error group-foot" role="alert">{t(errorMessage(error))}</p>}
+    </>
+  );
+}
+
+// v27: the gate dials out to the server, so it works without the Pi. The key is shown once.
+function CloudLinkRow({ device }) {
+  const t = useT();
+  const [newKey, newState] = useNewLinkKeyMutation();
+  const [removeKey, removeState] = useRemoveLinkKeyMutation();
+  const [shown, setShown] = useState(null);
+  const cloudOnly = String(device.url ?? "").startsWith("cloud://");
+  if (!device.rules?.features?.cloudLink && !device.linkSince && !cloudOnly) return null;
+  const status = device.linked
+    ? t("Connected")
+    : device.linkSince
+      ? t("Waiting for the gate")
+      : t("Not set up");
+  const make = async () => {
+    if (
+      device.linkSince &&
+      !(await confirmAction(
+        t("The gate's current key stops working. Enter the new key on the gate to connect again."),
+        { confirmLabel: t("New key") },
+      ))
+    )
+      return;
+    try {
+      setShown(await newKey(device.id).unwrap());
+    } catch {
+      /* shown below */
+    }
+  };
+  const remove = async () => {
+    if (
+      await confirmAction(
+        t("Remove the cloud link key? The gate then needs the Pi bridge or the building network again."),
+        { confirmLabel: t("Remove"), danger: true },
+      )
+    )
+      removeKey(device.id);
+  };
+  const error = newState.error || removeState.error;
+  return (
+    <>
+      <div className="set-row">
+        <span>{t("Cloud link")}</span>
+        <span className="muted">{status}</span>
+        <span className="row-actions">
+          <button type="button" className="btn btn-sm btn-outline" disabled={newState.isLoading} onClick={make}>
+            {device.linkSince ? t("New key") : t("Make key")}
+          </button>
+          {device.linkSince && !cloudOnly && (
+            <button type="button" className="btn btn-sm btn-outline" disabled={removeState.isLoading} onClick={remove}>
+              {t("Remove")}
+            </button>
+          )}
+        </span>
+      </div>
+      {error && <p className="error group-foot" role="alert">{t(errorMessage(error))}</p>}
+      <Dialog open={!!shown} title={t("Cloud link key")} onClose={() => setShown(null)}>
+        {shown && <CloudLinkKey link={shown} />}
+        <div className="dialog-actions">
+          <button type="button" className="btn btn-primary" onClick={() => setShown(null)}>
+            {t("Done")}
+          </button>
+        </div>
+      </Dialog>
     </>
   );
 }
@@ -209,6 +280,7 @@ export default function KeypadSettings({ device, targets }) {
             )}
             {row("Firmware", <input value={device.firmware ? `v${device.firmware}` : "—"} readOnly tabIndex={-1} />)}
             <AppLoginRow device={device} />
+            <CloudLinkRow device={device} />
           </div>
           {Number(device.firmware) >= 26 && (
             <p className="group-foot">
@@ -260,6 +332,21 @@ export default function KeypadSettings({ device, targets }) {
         )}{" "}
         {t("0 = never")}
       </p>
+
+      {(form.pulseMs !== undefined || form.doorSensor !== undefined) && (
+        <>
+          <h3 className="group-title">{t("Gate relay and door sensor")}</h3>
+          <div className="group">
+            {form.pulseMs !== undefined &&
+              row("Open pulse", <input value={t("{ms} ms", { ms: form.pulseMs })} readOnly tabIndex={-1} />)}
+            {form.doorSensor !== undefined &&
+              row("Door sensor connected", <input value={form.doorSensor ? t("Yes") : t("No")} readOnly tabIndex={-1} />)}
+          </div>
+          <p className="group-foot">
+            {t("Change these on the gate's own dashboard (admin login). With the door sensor off, door alarms are off too.")}
+          </p>
+        </>
+      )}
 
       <h3 className="group-title">{t("Exit button")}</h3>
       <div className="group">

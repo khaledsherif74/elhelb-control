@@ -1,6 +1,8 @@
 import { useState } from "react";
 import Dialog from "../../components/Dialog";
+import CloudLinkKey from "./CloudLinkKey";
 import {
+  useAddCloudDeviceMutation,
   useAddDeviceMutation,
   useAddLocationMutation,
   useGetLocationsQuery,
@@ -86,7 +88,13 @@ export default function AddDeviceDialog({ open, onClose }) {
   const { data: locations = [] } = useGetLocationsQuery();
   const [addLocation, locState] = useAddLocationMutation();
   const [addDevice, devState] = useAddDeviceMutation();
+  const [addCloud, cloudState] = useAddCloudDeviceMutation();
   const [form, setForm] = useState(empty);
+  // "lan": address on the building network (direct or through the Pi bridge).
+  // "cloud": firmware v27 dials out to the server; no Pi. The key is shown once after saving.
+  const [mode, setMode] = useState("lan");
+  const [created, setCreated] = useState(null);
+  const cloud = mode === "cloud";
   const set = (k) => (e) =>
     setForm({
       ...form,
@@ -96,12 +104,15 @@ export default function AddDeviceDialog({ open, onClose }) {
   const t = useT();
   const locationId =
     form.locationId || (locations.length ? String(locations[0].id) : NEW);
-  const busy = locState.isLoading || devState.isLoading;
-  const error = devState.error || locState.error;
+  const busy = locState.isLoading || devState.isLoading || cloudState.isLoading;
+  const error = (cloud ? cloudState.error : devState.error) || locState.error;
 
   const close = () => {
     setForm(empty);
+    setMode("lan");
+    setCreated(null);
     devState.reset();
+    cloudState.reset();
     locState.reset();
     onClose();
   };
@@ -122,6 +133,11 @@ export default function AddDeviceDialog({ open, onClose }) {
         locationId === NEW
           ? (await addLocation({ name: form.newLocation }).unwrap()).id
           : Number(locationId);
+      if (cloud) {
+        const res = await addCloud({ name: form.name, locationId: locId }).unwrap();
+        setCreated(res.link);
+        return;
+      }
       await addDevice({
         name: form.name,
         locationId: locId,
@@ -138,8 +154,42 @@ export default function AddDeviceDialog({ open, onClose }) {
 
   return (
     <Dialog open={open} title={t("Add device")} onClose={close}>
+      {created ? (
+        <div className="stack">
+          <p>{t("{name} is added. It shows online once the gate connects.", { name: form.name })}</p>
+          <CloudLinkKey link={created} />
+          <div className="dialog-actions">
+            <button type="button" className="btn btn-primary" onClick={close}>
+              {t("Done")}
+            </button>
+          </div>
+        </div>
+      ) : (
       <form className="stack" onSubmit={submit}>
-        <FoundGates onPick={pick} picked={form.uid} />
+        <div className="segmented" style={{ "--n": 2 }} role="radiogroup" aria-label={t("How the app reaches the gate")}>
+          {[
+            ["lan", "Building network"],
+            ["cloud", "Cloud link (v27)"],
+          ].map(([value, label]) => (
+            <label key={value} className="segmented-item">
+              <input
+                type="radio"
+                name="reach"
+                value={value}
+                checked={mode === value}
+                onChange={() => setMode(value)}
+              />
+              <span className="choice-label">{t(label)}</span>
+            </label>
+          ))}
+        </div>
+        {cloud ? (
+          <p className="hint">
+            {t("For gates with firmware v27 and no Pi: the gate connects to the app by itself. You get a key to enter on the gate.")}
+          </p>
+        ) : (
+          <FoundGates onPick={pick} picked={form.uid} />
+        )}
         <label className="field">
           {t("Name")}
           <input
@@ -173,6 +223,8 @@ export default function AddDeviceDialog({ open, onClose }) {
             />
           </label>
         )}
+        {!cloud && (
+        <>
         <label className="field">
           {t("Device address")}
           <input
@@ -210,6 +262,8 @@ export default function AddDeviceDialog({ open, onClose }) {
         <p className="hint">
           {t("We check that the app can reach the device before saving.")}
         </p>
+        </>
+        )}
         {error && (
           <p className="error" role="alert">
             {t(errorMessage(error))}
@@ -220,10 +274,11 @@ export default function AddDeviceDialog({ open, onClose }) {
             {t("Cancel")}
           </button>
           <button className="btn btn-primary" disabled={busy}>
-            {busy ? t("Checking device…") : t("Save")}
+            {busy ? (cloud ? t("Saving…") : t("Checking device…")) : t("Save")}
           </button>
         </div>
       </form>
+      )}
     </Dialog>
   );
 }

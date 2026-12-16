@@ -12,7 +12,7 @@ export function GateWarnings({ device }) {
   const t = useT();
   const [tamperOk, { isLoading, error }] = useTamperOkMutation();
   const tampered = device.tamper?.active;
-  if (!tampered && !device.installerDefault) return null;
+  if (!tampered && !device.installerDefault && !device.doorFault) return null;
   return (
     <div className="stack">
       {tampered && (
@@ -43,6 +43,16 @@ export function GateWarnings({ device }) {
           >
             {t("Keypad checked")}
           </button>
+        </div>
+      )}
+      {device.doorFault && (
+        <div className="banner banner-warn" role="note">
+          <span>
+            <strong>{t("Door sensor not reading")}</strong>{" "}
+            {t(
+              "The gate is set to have a door sensor, but it gives no reading. Door alarms can't work until it is checked.",
+            )}
+          </span>
         </div>
       )}
       {device.installerDefault && (
@@ -91,6 +101,7 @@ export function GateHeader({ device }) {
         {[
           device.location?.name,
           t(device.status === "offline" ? "offline" : "online"),
+          device.linked && t("cloud link"),
         ]
           .filter(Boolean)
           .join(" · ")}

@@ -54,6 +54,15 @@ const gateApi = api.injectEndpoints({
         { type: "DeviceSettings", id: deviceId },
       ],
     }),
+    // v27 cloud link key: shown once in the reply ({ url, key }).
+    newLinkKey: b.mutation({
+      query: (deviceId) => ({ url: `${base(deviceId)}/cloud-link`, method: "POST" }),
+      invalidatesTags: (_r, _e, deviceId) => [{ type: "Device", id: deviceId }, "Device"],
+    }),
+    removeLinkKey: b.mutation({
+      query: (deviceId) => ({ url: `${base(deviceId)}/cloud-link`, method: "DELETE" }),
+      invalidatesTags: (_r, _e, deviceId) => [{ type: "Device", id: deviceId }, "Device"],
+    }),
     getResidents: b.query({
       query: (deviceId) => `${base(deviceId)}/residents`,
       transformResponse: (data) => data.residents,
@@ -184,4 +193,6 @@ export const {
   useDeleteGuestPinMutation,
   useTamperOkMutation,
   useSwitchToAppLoginMutation,
+  useNewLinkKeyMutation,
+  useRemoveLinkKeyMutation,
 } = gateApi;

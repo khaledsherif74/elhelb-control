@@ -441,4 +441,47 @@ export default {
   "This is the only time the PIN is shown. Share it now.":
     "هذه هي المرة الوحيدة التي يظهر فيها الرمز. شاركه الآن.",
   "{name}: type the PIN, then #.": "{name}: اكتب الرمز ثم #.",
+
+  // v27: cloud link, door sensor, relay pulse
+  "How the app reaches the gate": "كيف يصل التطبيق إلى البوابة",
+  "Building network": "شبكة المبنى",
+  "Cloud link (v27)": "الربط السحابي (v27)",
+  "For gates with firmware v27 and no Pi: the gate connects to the app by itself. You get a key to enter on the gate.":
+    "للبوابات بإصدار v27 وبدون Raspberry Pi: البوابة تتصل بالتطبيق بنفسها. ستحصل على مفتاح لإدخاله في البوابة.",
+  "{name} is added. It shows online once the gate connects.":
+    "تمت إضافة {name}. ستظهر متصلة عندما تتصل البوابة.",
+  "Cloud link": "الربط السحابي",
+  "cloud link": "ربط سحابي",
+  "Cloud link key": "مفتاح الربط السحابي",
+  Connected: "متصل",
+  "Waiting for the gate": "في انتظار البوابة",
+  "Not set up": "غير مُعد",
+  "Make key": "إنشاء مفتاح",
+  "New key": "مفتاح جديد",
+  "The gate's current key stops working. Enter the new key on the gate to connect again.":
+    "سيتوقف مفتاح البوابة الحالي عن العمل. أدخل المفتاح الجديد في البوابة لتتصل مرة أخرى.",
+  "Remove the cloud link key? The gate then needs the Pi bridge or the building network again.":
+    "إزالة مفتاح الربط السحابي؟ ستحتاج البوابة بعدها إلى جسر Raspberry Pi أو شبكة المبنى مرة أخرى.",
+  "Open the gate's own dashboard, Dev page, Cloud link (admin login).":
+    "افتح لوحة تحكم البوابة نفسها، صفحة Dev، ثم Cloud link (بحساب المدير).",
+  "Enter this server address and key, switch the link on and save.":
+    "أدخل عنوان الخادم والمفتاح، شغّل الربط ثم احفظ.",
+  "The gate connects within a few seconds. Its status shows here.":
+    "تتصل البوابة خلال ثوانٍ قليلة، وتظهر حالتها هنا.",
+  "Server address": "عنوان الخادم",
+  Key: "المفتاح",
+  Copy: "نسخ",
+  "This key is shown only once. If it is lost, make a new one.":
+    "يظهر هذا المفتاح مرة واحدة فقط. إذا فُقد، أنشئ مفتاحًا جديدًا.",
+  "Gate relay and door sensor": "مرحّل البوابة وحساس الباب",
+  "Open pulse": "مدة نبضة الفتح",
+  "{ms} ms": "{ms} مللي ثانية",
+  "Door sensor connected": "حساس الباب موصّل",
+  Yes: "نعم",
+  No: "لا",
+  "Change these on the gate's own dashboard (admin login). With the door sensor off, door alarms are off too.":
+    "تُغيَّر هذه من لوحة تحكم البوابة نفسها (بحساب المدير). عند إيقاف حساس الباب تتوقف إنذارات الباب أيضًا.",
+  "Door sensor not reading": "حساس الباب لا يقرأ",
+  "The gate is set to have a door sensor, but it gives no reading. Door alarms can't work until it is checked.":
+    "البوابة مضبوطة على وجود حساس باب، لكنه لا يعطي قراءة. لن تعمل إنذارات الباب حتى يتم فحصه.",
 };

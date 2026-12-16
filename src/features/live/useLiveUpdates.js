@@ -39,6 +39,15 @@ export default function useLiveUpdates() {
         ),
       );
     });
+    // v27: residents or codes changed on the gate itself (keypad enrolment, its dashboard).
+    socket.on("device:data", ({ id }) =>
+      dispatch(
+        api.util.invalidateTags([
+          { type: "Residents", id },
+          { type: "GuestPins", id },
+        ]),
+      ),
+    );
     socket.on("notification:new", () =>
       dispatch(api.util.invalidateTags(["Notifications"])),
     );

@@ -27,6 +27,11 @@ const devicesApi = api.injectEndpoints({
       query: (body) => ({ url: "/devices", method: "POST", body }),
       invalidatesTags: ["Device", "Location"],
     }),
+    // v27: a gate reached only by its cloud link (no Pi). Returns { device, link: { url, key } }.
+    addCloudDevice: b.mutation({
+      query: (body) => ({ url: "/devices/cloud", method: "POST", body }),
+      invalidatesTags: ["Device", "Location"],
+    }),
     openDevice: b.mutation({
       query: (id) => ({ url: `/devices/${id}/open`, method: "POST" }),
     }),
@@ -44,6 +49,7 @@ export const {
   useRenameLocationMutation,
   useDeleteLocationMutation,
   useAddDeviceMutation,
+  useAddCloudDeviceMutation,
   useOpenDeviceMutation,
   useLazyDiscoverDevicesQuery,
 } = devicesApi;
