@@ -44,7 +44,7 @@ const guestPins = [
   {
     id: 1,
     name: "Delivery",
-    pin: "4821",
+    masked: "••••",
     oneUse: true,
     expiresAt: null,
     status: "active",
@@ -53,7 +53,7 @@ const guestPins = [
   {
     id: 2,
     name: "Plumber",
-    pin: "7390",
+    masked: "••••",
     oneUse: true,
     expiresAt: null,
     status: "used",
@@ -337,6 +337,30 @@ describe("Gate page", () => {
       expect(sent.map((s) => s[0])).toContain(
         "DELETE /api/devices/1/guest-pins/1",
       ),
+    );
+  });
+
+  test("v26 tamper latch: banner until Keypad checked; default installer code warning", async () => {
+    const user = userEvent.setup();
+    await setup(v26, {
+      "GET /api/devices/1": device({
+        status: "closed",
+        rules: v26,
+        tamper: { active: true, since: new Date().toISOString() },
+        installerDefault: true,
+      }),
+      "POST /api/devices/1/tamper-ok": async (req) => {
+        sent.push([`${req.method} ${new URL(req.url).pathname}`, null]);
+        return [204];
+      },
+    });
+    expect(await screen.findByText("Keypad tampered")).toBeInTheDocument();
+    expect(screen.getByText(/installer code is still the factory default/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Keypad checked" }));
+    const ask = await screen.findByRole("dialog", { name: "Are you sure?" });
+    await user.click(within(ask).getByRole("button", { name: "Keypad checked" }));
+    await waitFor(() =>
+      expect(sent.map((s) => s[0])).toContain("POST /api/devices/1/tamper-ok"),
     );
   });
 

@@ -11,8 +11,7 @@ export default function useLiveUpdates() {
 
   useEffect(() => {
     if (!signedIn) return;
-    // On Vercel the API goes through its /api rewrite, but WebSockets can't, so the socket goes straight to the
-    // backend (VITE_SOCKET_URL). It signs in with the access token, not the cookie, so cross-site is fine.
+
     const socket = io(import.meta.env.VITE_SOCKET_URL || undefined, {
       auth: (cb) => cb({ token: store.getState().auth.accessToken }),
     });

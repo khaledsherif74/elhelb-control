@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import {
   useGetDeviceSettingsQuery,
+  useSwitchToAppLoginMutation,
   useUpdateDeviceMutation,
   useUpdateDeviceSettingsMutation,
 } from "../gate/gateApi";
 import { useGetLocationsQuery } from "../devices/devicesApi";
 import { errorMessage } from "../../app/api";
 import { useT } from "../../i18n";
+import { promptText } from "../../components/AskHost";
 
 const ALARMS = [
   ["Wrong PINs", "Wrong PINs in a row", "", [1, 50]],
@@ -33,7 +35,39 @@ const KEYS = [
   "quietOn",
   "quietFrom",
   "quietTo",
+  "duressReverse",
 ];
+
+// v26: move the app to the gate's limited "app" login. The gate then refuses factory reset,
+// restore and backup from the app. One way: going back needs the admin password on the gate.
+function AppLoginRow({ device }) {
+  const t = useT();
+  const [switchLogin, { isLoading, error }] = useSwitchToAppLoginMutation();
+  if (!(Number(device.firmware) >= 26)) return null;
+  const limited = device.username === "app";
+  const start = async () => {
+    const password = await promptText(t("Password of the gate's app login (set on its Dev page)"), "", {
+      title: t("Use the limited app login"),
+      confirmLabel: t("Switch"),
+    });
+    if (password) switchLogin({ deviceId: device.id, password });
+  };
+  return (
+    <>
+      <div className="set-row">
+        <span>{t("App login")}</span>
+        {limited ? (
+          <span className="muted">{t("Limited")}</span>
+        ) : (
+          <button type="button" className="btn btn-sm btn-outline" disabled={isLoading} onClick={start}>
+            {isLoading ? t("Switching…") : t("Use limited login")}
+          </button>
+        )}
+      </div>
+      {error && <p className="error group-foot" role="alert">{t(errorMessage(error))}</p>}
+    </>
+  );
+}
 
 const toTime = (m) =>
   `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
@@ -174,7 +208,13 @@ export default function KeypadSettings({ device, targets }) {
               </select>,
             )}
             {row("Firmware", <input value={device.firmware ? `v${device.firmware}` : "—"} readOnly tabIndex={-1} />)}
+            <AppLoginRow device={device} />
           </div>
+          {Number(device.firmware) >= 26 && (
+            <p className="group-foot">
+              {t("With the limited login the gate refuses factory reset, restore and backup from this app.")}
+            </p>
+          )}
         </>
       )}
       {!device.online && (
@@ -211,6 +251,8 @@ export default function KeypadSettings({ device, targets }) {
             ))}
           </select>,
         )}
+        {form.duressReverse !== undefined &&
+          sw("duressReverse", "PIN typed backwards = duress")}
       </div>
       <p className="group-foot">
         {t(

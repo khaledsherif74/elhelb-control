@@ -18,6 +18,31 @@ function defaultExpiry() {
   );
 }
 
+async function sharePin(device, created, setNote, t) {
+  const rule = created.expiresAt
+    ? t("One use, expires {when}", {
+        when: new Date(created.expiresAt).toLocaleString(),
+      })
+    : t("One use, no expiry");
+  const text = t(
+    "PIN for {gate}: {pin}# (type it on the keypad, then #). {rule}",
+    {
+      gate: device.name,
+      pin: created.pin,
+      rule,
+    },
+  );
+  try {
+    if (navigator.share) await navigator.share({ text });
+    else {
+      await navigator.clipboard.writeText(text);
+      setNote(t("Copied"));
+    }
+  } catch {
+    /* share sheet closed */
+  }
+}
+
 export default function GuestPinDialog({ device, open, onClose }) {
   const [add, { isLoading, error, reset }] = useAddGuestPinMutation();
   const [form, setForm] = useState(() => ({
@@ -25,6 +50,8 @@ export default function GuestPinDialog({ device, open, onClose }) {
     pin: generatePin(device.rules),
     expires: defaultExpiry(),
   }));
+  const [created, setCreated] = useState(null);
+  const [note, setNote] = useState("");
   const { min, max } = device.rules.pinLength;
   const t = useT();
 
@@ -34,13 +61,15 @@ export default function GuestPinDialog({ device, open, onClose }) {
       pin: generatePin(device.rules),
       expires: defaultExpiry(),
     });
+    setCreated(null);
+    setNote("");
     reset();
     onClose();
   };
   const submit = async (e) => {
     e.preventDefault();
     try {
-      await add({
+      const res = await add({
         deviceId: device.id,
         name: form.name,
         pin: form.pin,
@@ -48,11 +77,43 @@ export default function GuestPinDialog({ device, open, onClose }) {
           expiresAt: new Date(form.expires).toISOString(),
         }),
       }).unwrap();
-      close();
+      setCreated(res);
     } catch {
       /* shown below */
     }
   };
+
+  if (created)
+    return (
+      <Dialog open={open} title={t("Guest PIN ready")} onClose={close}>
+        <div className="stack">
+          <p className="hint">
+            {t("This is the only time the PIN is shown. Share it now.")}
+          </p>
+          <span
+            className="pin-badge"
+            style={{ fontSize: "1.6rem", alignSelf: "center" }}
+          >
+            {created.pin}
+          </span>
+          <span className="muted small" style={{ textAlign: "center" }}>
+            {t("{name}: type the PIN, then #.", { name: created.name })}
+          </span>
+          <div className="dialog-actions">
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => sharePin(device, created, setNote, t)}
+            >
+              {note || t("Share")}
+            </button>
+            <button type="button" className="btn btn-primary" onClick={close}>
+              {t("Done")}
+            </button>
+          </div>
+        </div>
+      </Dialog>
+    );
 
   return (
     <Dialog open={open} title={t("New guest PIN")} onClose={close}>

@@ -333,3 +333,14 @@ button { cursor: pointer; }
   .list-row .row-actions { order: 3; width: 100%; padding-inline-start: 52px; justify-content: flex-start; }
   .day { font-size: 14px; margin: 0; }
 }
+
+/* v26: tamper latch and installer-code warnings on the gate page */
+.banner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; border-radius: var(--radius-card); font-size: 14px; }
+.banner > span { flex: 1 1 220px; }
+.banner-danger { background: color-mix(in srgb, var(--danger) 12%, var(--card)); color: var(--danger); border: 1px solid var(--danger-border); }
+.banner-warn { background: var(--unlocked-bg); color: var(--unlocked-text); }
+/* Add device: gates found on the network */
+.found-row { width: 100%; border: 0; background: none; text-align: start; cursor: pointer; font: inherit; color: inherit; }
+.found-row:disabled { cursor: default; opacity: .6; }
+.found-row.picked { background: color-mix(in srgb, var(--primary, #1E5FD8) 10%, transparent); }
+.cred-warn { color: var(--danger); font-size: 12px; margin-inline-start: 4px; }

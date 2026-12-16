@@ -6,13 +6,11 @@ import { useT } from "../../i18n";
 
 const ALL = "all";
 
-// Pick one gate (its details and keypad settings, one Save) or "All gates" (keypad settings copied to every gate).
 export default function GateSettings() {
   const t = useT();
   const { data: devices = [] } = useGetDevicesQuery();
   const [picked, setPicked] = useState("");
   const all = picked === ALL;
-  // "All gates" starts from the first online gate's current values.
   const sourceId = all
     ? (devices.find((d) => d.online) ?? devices[0])?.id
     : Number(picked) || devices[0]?.id;

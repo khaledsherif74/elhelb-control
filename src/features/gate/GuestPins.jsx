@@ -18,23 +18,9 @@ function subtitle(g, t) {
 
 const STATUS = { active: 'Active', used: 'Used', blocked: 'Blocked', expired: 'Expired' }
 
-async function share(device, g, setNote, t) {
-  const text = t('PIN for {gate}: {pin}# (type it on the keypad, then #). {rule}', { gate: device.name, pin: g.pin, rule: subtitle(g, t) })
-  try {
-    if (navigator.share) await navigator.share({ text })
-    else {
-      await navigator.clipboard.writeText(text)
-      setNote(t('Copied'))
-    }
-  } catch {
-    /* share sheet closed */
-  }
-}
-
 function GuestPinCard({ device, g }) {
   const [setStatus, statusState] = useSetGuestPinStatusMutation()
   const [remove, removeState] = useDeleteGuestPinMutation()
-  const [note, setNote] = useState('')
   const t = useT()
   const live = g.status === 'active'
   const args = { deviceId: device.id, guestPinId: g.id }
@@ -43,20 +29,18 @@ function GuestPinCard({ device, g }) {
   return (
     <article className="card guest" aria-label={t('Guest PIN {name}', { name: g.name })}>
       <div className="guest-head">
-        <span className={`pin-badge${live ? '' : ' pin-off'}${g.pin.length > 8 ? ' pin-long' : ''}`}>{g.pin}</span>
+        <span className={`pin-badge${live ? '' : ' pin-off'}${g.masked.length > 8 ? ' pin-long' : ''}`}>{g.masked}</span>
         <div className="guest-text">
           <span className="strong">{g.name}</span>
           <span className="muted small">{subtitle(g, t)}</span>
+          {g.short && <span className="cred-warn">{t("Too short for this gate. Delete it and make a longer one.")}</span>}
         </div>
         <span className={`pill${live ? ' pill-ok' : ''}`}>{t(STATUS[g.status])}</span>
       </div>
       {error && <p className="error small" role="alert">{t(errorMessage(error))}</p>}
       <div className="row-actions">
         {live ? (
-          <>
-            <button className="btn btn-sm btn-outline push-end" onClick={() => share(device, g, setNote, t)}>{note || t('Share')}</button>
-            <button className="btn btn-sm btn-outline" onClick={() => setStatus({ ...args, allow: false })} disabled={statusState.isLoading}>{t('Block')}</button>
-          </>
+          <button className="btn btn-sm btn-outline push-end" onClick={() => setStatus({ ...args, allow: false })} disabled={statusState.isLoading}>{t('Block')}</button>
         ) : g.status === 'expired' ? (
           <span className="push-end" />
         ) : (

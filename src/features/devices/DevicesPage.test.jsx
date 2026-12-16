@@ -168,6 +168,37 @@ describe("Devices page", () => {
     ).toBe(1);
   });
 
+  test("Add device: search the network and pick a found gate (sent with its bridge)", async () => {
+    const user = userEvent.setup();
+    const posted = [];
+    mockFetch({
+      "GET /api/devices": [],
+      "GET /api/locations": [{ id: 1, name: "Alex" }],
+      "GET /api/me": { name: "K" },
+      "GET /api/devices/discover": [
+        { bridgeId: 4, url: "http://192.168.1.53", uid: "gc-e465b8f46f78", name: "Gate Controller", firmware: "26", deviceId: null },
+        { bridgeId: 4, url: "http://192.168.1.60", uid: "gc-aaaaaaaaaaaa", name: "Back Gate", firmware: "26", deviceId: 7 },
+      ],
+      "POST /api/devices": async (req) => {
+        posted.push(await req.json());
+        return [201, device({ id: 5 })];
+      },
+    });
+    renderApp("/");
+    await user.click((await screen.findAllByRole("button", { name: "Add device" }))[0]);
+    const dlg = screen.getByRole("dialog", { name: "Add device" });
+    await user.click(within(dlg).getByRole("button", { name: "Search the network" }));
+    const list = await within(dlg).findByRole("list", { name: "Gates found" });
+    expect(within(list).getByRole("button", { name: /Back Gate/ })).toBeDisabled();
+    await user.click(within(list).getByRole("button", { name: /gc-e465b8f46f78/ }));
+    expect(within(dlg).getByLabelText(/Device address/)).toHaveValue("http://192.168.1.53");
+    expect(within(dlg).getByLabelText("Name")).toHaveValue("Gate Controller");
+    await user.type(within(dlg).getByLabelText("Web password"), "pw");
+    await user.click(within(dlg).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]).toMatchObject({ url: "http://192.168.1.53", bridgeId: 4, locationId: 1 });
+  });
+
   test("Add device creates a new location first, then the device", async () => {
     const user = userEvent.setup();
     const posted = [];

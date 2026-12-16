@@ -27,6 +27,7 @@ function Credential({ deviceId, c }) {
   return (
     <span className={`cred${c.paused ? " cred-paused" : ""}`}>
       {label}
+      {c.short && <span className="cred-warn">{t("too short")}</span>}
       {c.paused && <span className="sr-only"> {t("(paused)")}</span>}
       <button
         className="icon-btn"

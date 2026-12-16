@@ -294,30 +294,40 @@ describe("gate tabs", () => {
     expect(await within(form).findByLabelText("Firmware")).toHaveValue("v25");
     expect(within(form).queryByLabelText(/Pulse/)).toBeNull();
 
-    // One gate: its name and a keypad setting, one Save, nothing sent to the other gate.
     await user.clear(within(form).getByLabelText("Device name"));
     await user.type(within(form).getByLabelText("Device name"), "Front Gate");
     const lock = await within(form).findByLabelText(/Lock after wrong PINs/);
     expect(lock).toHaveValue(5);
     await user.clear(lock);
     await user.type(lock, "3");
-    expect(within(form).getAllByRole("button", { name: /^Save/ })).toHaveLength(1);
-    await user.click(within(form).getByRole("button", { name: "Save to Main Gate" }));
+    expect(within(form).getAllByRole("button", { name: /^Save/ })).toHaveLength(
+      1,
+    );
+    await user.click(
+      within(form).getByRole("button", { name: "Save to Main Gate" }),
+    );
     expect(await within(form).findByText("Saved")).toBeInTheDocument();
     expect(patched).toContainEqual(["PATCH 1", { name: "Front Gate" }]);
     expect(patched).toContainEqual(["PATCH 1/settings", { lockAfter: 3 }]);
     expect(patched.map((p) => p[0])).not.toContain("PATCH 2/settings");
 
-    // All gates: no name or location, keypad changes go to every gate.
     patched.length = 0;
     await user.selectOptions(screen.getByLabelText("Gate"), "All gates (2)");
     form = await screen.findByRole("form", { name: "Gate settings" });
     expect(within(form).queryByLabelText("Device name")).toBeNull();
-    await user.click(await within(form).findByRole("checkbox", { name: "Exit button opens the gate" }));
+    await user.click(
+      await within(form).findByRole("checkbox", {
+        name: "Exit button opens the gate",
+      }),
+    );
     await user.clear(within(form).getByLabelText("Door left open limit"));
     await user.type(within(form).getByLabelText("Door left open limit"), "10");
-    await user.click(within(form).getByRole("button", { name: "Save to all gates" }));
-    expect(await within(form).findByText("Saved to 2 gates")).toBeInTheDocument();
+    await user.click(
+      within(form).getByRole("button", { name: "Save to all gates" }),
+    );
+    expect(
+      await within(form).findByText("Saved to 2 gates"),
+    ).toBeInTheDocument();
     const sentChanges = { exitOpens: false, alarms: [{ id: 1, limit: 10 }] };
     expect(patched).toEqual([
       ["PATCH 1/settings", sentChanges],

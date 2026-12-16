@@ -5,6 +5,58 @@ import GateIcon from "../../components/GateIcon";
 import { STATUS, eventText } from "../devices/statusLook";
 import { useT } from "../../i18n";
 import OpenControl from "../../components/OpenControl";
+import { useTamperOkMutation } from "./gateApi";
+import { confirmAction } from "../../components/AskHost";
+
+export function GateWarnings({ device }) {
+  const t = useT();
+  const [tamperOk, { isLoading, error }] = useTamperOkMutation();
+  const tampered = device.tamper?.active;
+  if (!tampered && !device.installerDefault) return null;
+  return (
+    <div className="stack">
+      {tampered && (
+        <div className="banner banner-danger" role="alert">
+          <span>
+            <strong>{t("Keypad tampered")}</strong>{" "}
+            {t(
+              "The keypad was taken off the wall or opened. The alarm stays on until someone checks it.",
+            )}
+          </span>
+          {error && (
+            <span className="error small">{t(errorMessage(error))}</span>
+          )}
+          <button
+            className="btn btn-sm btn-outline"
+            disabled={isLoading}
+            onClick={async () =>
+              (await confirmAction(
+                t(
+                  "Did someone check the keypad at {name}? This turns the tamper alarm off.",
+                  { name: device.name },
+                ),
+                {
+                  confirmLabel: t("Keypad checked"),
+                },
+              )) && tamperOk(device.id)
+            }
+          >
+            {t("Keypad checked")}
+          </button>
+        </div>
+      )}
+      {device.installerDefault && (
+        <div className="banner banner-warn" role="note">
+          <span>
+            {t(
+              "The installer code is still the factory default. Change it on the gate's dashboard.",
+            )}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
 
 const TITLE = {
   closed: "Closed",

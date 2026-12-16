@@ -30,6 +30,10 @@ const devicesApi = api.injectEndpoints({
     openDevice: b.mutation({
       query: (id) => ({ url: `/devices/${id}/open`, method: "POST" }),
     }),
+    discoverDevices: b.query({
+      query: () => "/devices/discover",
+      keepUnusedDataFor: 0,
+    }),
   }),
 });
 
@@ -41,4 +45,5 @@ export const {
   useDeleteLocationMutation,
   useAddDeviceMutation,
   useOpenDeviceMutation,
+  useLazyDiscoverDevicesQuery,
 } = devicesApi;

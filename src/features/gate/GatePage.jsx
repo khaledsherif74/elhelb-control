@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useGetDeviceQuery } from './gateApi'
 import { errorMessage } from '../../app/api'
-import StatusCard, { GateHeader } from './StatusCard'
+import StatusCard, { GateHeader, GateWarnings } from './StatusCard'
 import GuestPins from './GuestPins'
 import Residents from './Residents'
 import HistoryTab from './HistoryTab'
@@ -22,6 +22,7 @@ export default function GatePage() {
   return (
     <section className="stack">
       <GateHeader device={device} />
+      <GateWarnings device={device} />
       <div className="gate-layout">
         <aside className="gate-side">
           <StatusCard device={device} />

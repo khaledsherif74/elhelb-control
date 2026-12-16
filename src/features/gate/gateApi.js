@@ -39,6 +39,21 @@ const gateApi = api.injectEndpoints({
         { type: "Device", id: deviceId },
       ],
     }),
+    tamperOk: b.mutation({
+      query: (deviceId) => ({ url: `${base(deviceId)}/tamper-ok`, method: "POST" }),
+      invalidatesTags: (_r, _e, deviceId) => [{ type: "Device", id: deviceId }],
+    }),
+    switchToAppLogin: b.mutation({
+      query: ({ deviceId, password }) => ({
+        url: `${base(deviceId)}/app-login`,
+        method: "POST",
+        body: { password },
+      }),
+      invalidatesTags: (_r, _e, { deviceId }) => [
+        { type: "Device", id: deviceId },
+        { type: "DeviceSettings", id: deviceId },
+      ],
+    }),
     getResidents: b.query({
       query: (deviceId) => `${base(deviceId)}/residents`,
       transformResponse: (data) => data.residents,
@@ -167,4 +182,6 @@ export const {
   useAddGuestPinMutation,
   useSetGuestPinStatusMutation,
   useDeleteGuestPinMutation,
+  useTamperOkMutation,
+  useSwitchToAppLoginMutation,
 } = gateApi;

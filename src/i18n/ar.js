@@ -387,4 +387,58 @@ export default {
   "Save to all gates": "حفظ على كل البوابات",
   Details: "التفاصيل",
   "Save to {name}": "حفظ على {name}",
+
+  // v26
+  "This PIN or card is already used": "هذا الرمز أو الكارت مستخدم بالفعل",
+  "This PIN has the wrong number of digits for this gate":
+    "عدد أرقام هذا الرمز غير مناسب لهذه البوابة",
+  "Flat number must be 1-4 digits": "رقم الشقة من 1 إلى 4 أرقام",
+  "This PIN typed backwards is already someone's PIN. Choose another":
+    "هذا الرمز معكوسًا هو رمز شخص آخر. اختر رمزًا غيره",
+  "Not found on the gate. Refresh and try again":
+    "غير موجود على البوابة. حدّث الصفحة وحاول مرة أخرى",
+  "The gate's memory is full": "ذاكرة البوابة ممتلئة",
+  "The gate is busy. Try again in a moment": "البوابة مشغولة. حاول بعد قليل",
+  "The gate does not allow this with the app login":
+    "البوابة لا تسمح بهذا مع دخول التطبيق المحدود",
+  "The gate could not save. Try again": "تعذر على البوابة الحفظ. حاول مرة أخرى",
+  "This gate is already added": "هذه البوابة مضافة بالفعل",
+  "This gate already uses the app login":
+    "هذه البوابة تستخدم دخول التطبيق المحدود بالفعل",
+  "The gate did not accept the app login": "لم تقبل البوابة دخول التطبيق",
+  "Search the network": "البحث في الشبكة",
+  "Searching…": "جارٍ البحث…",
+  "No gates found. Enter the address below.":
+    "لم يتم العثور على بوابات. أدخل العنوان بالأسفل.",
+  "Gates found": "البوابات التي تم العثور عليها",
+  "Gate Controller": "وحدة التحكم في البوابة",
+  "Already added": "مضافة بالفعل",
+  Picked: "تم الاختيار",
+  Use: "استخدام",
+  "Keypad tampered": "تم العبث بلوحة المفاتيح",
+  "The keypad was taken off the wall or opened. The alarm stays on until someone checks it.":
+    "تم فك لوحة المفاتيح من الحائط أو فتحها. يظل الإنذار قائمًا حتى يفحصها أحد.",
+  "Did someone check the keypad at {name}? This turns the tamper alarm off.":
+    "هل فحص أحد لوحة المفاتيح في {name}؟ سيؤدي هذا إلى إيقاف إنذار العبث.",
+  "Keypad checked": "تم فحص لوحة المفاتيح",
+  "The installer code is still the factory default. Change it on the gate's dashboard.":
+    "رمز المُركِّب ما زال رمز المصنع. غيّره من لوحة تحكم البوابة.",
+  "too short": "قصير جدًا",
+  "Too short for this gate. Delete it and make a longer one.":
+    "قصير جدًا لهذه البوابة. احذفه وأنشئ رمزًا أطول.",
+  "Password of the gate's app login (set on its Dev page)":
+    "كلمة مرور دخول التطبيق في البوابة (تُضبط من صفحة Dev فيها)",
+  "Use the limited app login": "استخدام دخول التطبيق المحدود",
+  Switch: "تبديل",
+  "App login": "دخول التطبيق",
+  Limited: "محدود",
+  "Switching…": "جارٍ التبديل…",
+  "Use limited login": "استخدام الدخول المحدود",
+  "With the limited login the gate refuses factory reset, restore and backup from this app.":
+    "مع الدخول المحدود ترفض البوابة إعادة ضبط المصنع والاستعادة والنسخ الاحتياطي من هذا التطبيق.",
+  "PIN typed backwards = duress": "الرمز معكوسًا = استغاثة",
+  "Guest PIN ready": "رمز الضيف جاهز",
+  "This is the only time the PIN is shown. Share it now.":
+    "هذه هي المرة الوحيدة التي يظهر فيها الرمز. شاركه الآن.",
+  "{name}: type the PIN, then #.": "{name}: اكتب الرمز ثم #.",
 };
