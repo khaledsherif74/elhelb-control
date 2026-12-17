@@ -8,6 +8,16 @@ import NotificationsPage from '../features/notifications/NotificationsPage'
 import SettingsPage from '../features/settings/SettingsPage'
 import AccountPage from '../features/account/AccountPage'
 import NotFound from '../pages/NotFound'
+import AdminLayout from '../features/admin/AdminLayout'
+import AdminGate from '../features/admin/AdminGate'
+import {
+  AdminAudit,
+  AdminFirmware,
+  AdminGates,
+  AdminInventory,
+  AdminOverview,
+  AdminUsers,
+} from '../features/admin/AdminPages'
 
 export const routes = [
   {
@@ -26,6 +36,19 @@ export const routes = [
               { path: 'notifications', element: <NotificationsPage /> },
               { path: 'settings', element: <SettingsPage /> },
               { path: 'account', element: <AccountPage /> },
+              {
+                path: 'admin',
+                element: <AdminLayout />,
+                children: [
+                  { index: true, element: <AdminOverview /> },
+                  { path: 'gates', element: <AdminGates /> },
+                  { path: 'gates/:id', element: <AdminGate /> },
+                  { path: 'inventory', element: <AdminInventory /> },
+                  { path: 'users', element: <AdminUsers /> },
+                  { path: 'firmware', element: <AdminFirmware /> },
+                  { path: 'audit', element: <AdminAudit /> },
+                ],
+              },
               { path: '*', element: <NotFound /> },
             ],
           },

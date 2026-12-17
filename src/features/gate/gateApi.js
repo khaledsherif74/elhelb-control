@@ -40,7 +40,10 @@ const gateApi = api.injectEndpoints({
       ],
     }),
     tamperOk: b.mutation({
-      query: (deviceId) => ({ url: `${base(deviceId)}/tamper-ok`, method: "POST" }),
+      query: (deviceId) => ({
+        url: `${base(deviceId)}/tamper-ok`,
+        method: "POST",
+      }),
       invalidatesTags: (_r, _e, deviceId) => [{ type: "Device", id: deviceId }],
     }),
     switchToAppLogin: b.mutation({
@@ -54,14 +57,42 @@ const gateApi = api.injectEndpoints({
         { type: "DeviceSettings", id: deviceId },
       ],
     }),
-    // v27 cloud link key: shown once in the reply ({ url, key }).
-    newLinkKey: b.mutation({
-      query: (deviceId) => ({ url: `${base(deviceId)}/cloud-link`, method: "POST" }),
-      invalidatesTags: (_r, _e, deviceId) => [{ type: "Device", id: deviceId }, "Device"],
+    getBackup: b.query({
+      query: (deviceId) => `${base(deviceId)}/backup`,
+      keepUnusedDataFor: 0,
     }),
-    removeLinkKey: b.mutation({
-      query: (deviceId) => ({ url: `${base(deviceId)}/cloud-link`, method: "DELETE" }),
-      invalidatesTags: (_r, _e, deviceId) => [{ type: "Device", id: deviceId }, "Device"],
+    getMembers: b.query({
+      query: (deviceId) => `${base(deviceId)}/members`,
+      providesTags: (_r, _e, deviceId) => [{ type: "Members", id: deviceId }],
+    }),
+    addMember: b.mutation({
+      query: ({ deviceId, ...body }) => ({
+        url: `${base(deviceId)}/members`,
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: (_r, _e, { deviceId }) => [
+        { type: "Members", id: deviceId },
+      ],
+    }),
+    updateMember: b.mutation({
+      query: ({ deviceId, memberId, role }) => ({
+        url: `${base(deviceId)}/members/${memberId}`,
+        method: "PATCH",
+        body: { role },
+      }),
+      invalidatesTags: (_r, _e, { deviceId }) => [
+        { type: "Members", id: deviceId },
+      ],
+    }),
+    removeMember: b.mutation({
+      query: ({ deviceId, memberId }) => ({
+        url: `${base(deviceId)}/members/${memberId}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: (_r, _e, { deviceId }) => [
+        { type: "Members", id: deviceId },
+      ],
     }),
     getResidents: b.query({
       query: (deviceId) => `${base(deviceId)}/residents`,
@@ -193,6 +224,9 @@ export const {
   useDeleteGuestPinMutation,
   useTamperOkMutation,
   useSwitchToAppLoginMutation,
-  useNewLinkKeyMutation,
-  useRemoveLinkKeyMutation,
+  useLazyGetBackupQuery,
+  useGetMembersQuery,
+  useAddMemberMutation,
+  useUpdateMemberMutation,
+  useRemoveMemberMutation,
 } = gateApi;

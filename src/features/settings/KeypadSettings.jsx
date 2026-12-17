@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   useGetDeviceSettingsQuery,
-  useNewLinkKeyMutation,
-  useRemoveLinkKeyMutation,
+  useLazyGetBackupQuery,
   useSwitchToAppLoginMutation,
   useUpdateDeviceMutation,
   useUpdateDeviceSettingsMutation,
@@ -10,9 +9,7 @@ import {
 import { useGetLocationsQuery } from "../devices/devicesApi";
 import { errorMessage } from "../../app/api";
 import { useT } from "../../i18n";
-import { confirmAction, promptText } from "../../components/AskHost";
-import Dialog from "../../components/Dialog";
-import CloudLinkKey from "../devices/CloudLinkKey";
+import { promptText } from "../../components/AskHost";
 
 const ALARMS = [
   ["Wrong PINs", "Wrong PINs in a row", "", [1, 50]],
@@ -27,6 +24,12 @@ const ALARMS = [
   ["Clock not set", "Clock still not set after", "min", [1, 1440]],
   ["Storage almost full", "Storage above", "%", [50, 100]],
   ["Board too hot", "Board temperature above", "°C", [40, 120]],
+  [
+    "Unlocked, nobody entered",
+    "Unlocked but the door not used within",
+    "s",
+    [10, 600],
+  ],
 ];
 const KEYS = [
   "lockAfter",
@@ -42,18 +45,20 @@ const KEYS = [
   "duressReverse",
 ];
 
-// v26: move the app to the gate's limited "app" login. The gate then refuses factory reset,
-// restore and backup from the app. One way: going back needs the admin password on the gate.
 function AppLoginRow({ device }) {
   const t = useT();
   const [switchLogin, { isLoading, error }] = useSwitchToAppLoginMutation();
   if (!(Number(device.firmware) >= 26)) return null;
   const limited = device.username === "app";
   const start = async () => {
-    const password = await promptText(t("Password of the gate's app login (set on its Dev page)"), "", {
-      title: t("Use the limited app login"),
-      confirmLabel: t("Switch"),
-    });
+    const password = await promptText(
+      t("Password of the gate's app login (set on its Dev page)"),
+      "",
+      {
+        title: t("Use the limited app login"),
+        confirmLabel: t("Switch"),
+      },
+    );
     if (password) switchLogin({ deviceId: device.id, password });
   };
   return (
@@ -63,79 +68,69 @@ function AppLoginRow({ device }) {
         {limited ? (
           <span className="muted">{t("Limited")}</span>
         ) : (
-          <button type="button" className="btn btn-sm btn-outline" disabled={isLoading} onClick={start}>
+          <button
+            type="button"
+            className="btn btn-sm btn-outline"
+            disabled={isLoading}
+            onClick={start}
+          >
             {isLoading ? t("Switching…") : t("Use limited login")}
           </button>
         )}
       </div>
-      {error && <p className="error group-foot" role="alert">{t(errorMessage(error))}</p>}
+      {error && (
+        <p className="error group-foot" role="alert">
+          {t(errorMessage(error))}
+        </p>
+      )}
     </>
   );
 }
 
-// v27: the gate dials out to the server, so it works without the Pi. The key is shown once.
-function CloudLinkRow({ device }) {
+function CloudRows({ device }) {
   const t = useT();
-  const [newKey, newState] = useNewLinkKeyMutation();
-  const [removeKey, removeState] = useRemoveLinkKeyMutation();
-  const [shown, setShown] = useState(null);
-  const cloudOnly = String(device.url ?? "").startsWith("cloud://");
-  if (!device.rules?.features?.cloudLink && !device.linkSince && !cloudOnly) return null;
-  const status = device.linked
-    ? t("Connected")
-    : device.linkSince
-      ? t("Waiting for the gate")
-      : t("Not set up");
-  const make = async () => {
-    if (
-      device.linkSince &&
-      !(await confirmAction(
-        t("The gate's current key stops working. Enter the new key on the gate to connect again."),
-        { confirmLabel: t("New key") },
-      ))
-    )
-      return;
+  const [load, { isFetching, error }] = useLazyGetBackupQuery();
+  if (!device.gateId) return null;
+  const download = async () => {
     try {
-      setShown(await newKey(device.id).unwrap());
+      const data = await load(device.id).unwrap();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(
+        new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
+      );
+      a.download = `gate-backup-${device.uid ?? device.id}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
     } catch {
       /* shown below */
     }
   };
-  const remove = async () => {
-    if (
-      await confirmAction(
-        t("Remove the cloud link key? The gate then needs the Pi bridge or the building network again."),
-        { confirmLabel: t("Remove"), danger: true },
-      )
-    )
-      removeKey(device.id);
-  };
-  const error = newState.error || removeState.error;
   return (
     <>
       <div className="set-row">
         <span>{t("Cloud link")}</span>
-        <span className="muted">{status}</span>
-        <span className="row-actions">
-          <button type="button" className="btn btn-sm btn-outline" disabled={newState.isLoading} onClick={make}>
-            {device.linkSince ? t("New key") : t("Make key")}
-          </button>
-          {device.linkSince && !cloudOnly && (
-            <button type="button" className="btn btn-sm btn-outline" disabled={removeState.isLoading} onClick={remove}>
-              {t("Remove")}
-            </button>
-          )}
+        <span className="muted">
+          {device.linked ? t("Connected") : t("Not connected")}
         </span>
       </div>
-      {error && <p className="error group-foot" role="alert">{t(errorMessage(error))}</p>}
-      <Dialog open={!!shown} title={t("Cloud link key")} onClose={() => setShown(null)}>
-        {shown && <CloudLinkKey link={shown} />}
-        <div className="dialog-actions">
-          <button type="button" className="btn btn-primary" onClick={() => setShown(null)}>
-            {t("Done")}
+      {device.rules?.features?.backup && (
+        <div className="set-row">
+          <span>{t("Backup")}</span>
+          <button
+            type="button"
+            className="btn btn-sm btn-outline"
+            disabled={isFetching}
+            onClick={download}
+          >
+            {isFetching ? t("Downloading…") : t("Download")}
           </button>
         </div>
-      </Dialog>
+      )}
+      {error && (
+        <p className="error group-foot" role="alert">
+          {t(errorMessage(error))}
+        </p>
+      )}
     </>
   );
 }
@@ -164,16 +159,20 @@ export function changesBetween(base, form) {
   return out;
 }
 
-// One form, one Save: a single gate's details (name, location: our DB) and its keypad and alarm
-// settings (on the device), or, for "All gates", the keypad settings copied to every gate.
 export default function KeypadSettings({ device, targets }) {
   const t = useT();
   const single = targets.length === 1;
-  const { data: base, error: loadError } = useGetDeviceSettingsQuery(device.id, { skip: !device.online });
+  const { data: base, error: loadError } = useGetDeviceSettingsQuery(
+    device.id,
+    { skip: !device.online },
+  );
   const { data: locations = [] } = useGetLocationsQuery();
   const [updateDevice] = useUpdateDeviceMutation();
   const [update] = useUpdateDeviceSettingsMutation();
-  const [details, setDetails] = useState({ name: device.name, locationId: String(device.location?.id ?? "") });
+  const [details, setDetails] = useState({
+    name: device.name,
+    locationId: String(device.location?.id ?? ""),
+  });
   const [form, setForm] = useState(null);
   const [status, setStatus] = useState(null);
 
@@ -185,6 +184,7 @@ export default function KeypadSettings({ device, targets }) {
     setStatus(null);
     setForm({ ...form, [k]: v });
   };
+  const installerOnly = !!device.rules?.features?.installerSettings;
   const num = (k) => ({
     type: "number",
     required: true,
@@ -209,8 +209,10 @@ export default function KeypadSettings({ device, targets }) {
     e.preventDefault();
     const changes = base && form ? changesBetween(base, form) : {};
     const detailChanges = {};
-    if (single && details.name.trim() !== device.name) detailChanges.name = details.name.trim();
-    if (single && Number(details.locationId) !== device.location?.id) detailChanges.locationId = Number(details.locationId);
+    if (single && details.name.trim() !== device.name)
+      detailChanges.name = details.name.trim();
+    if (single && Number(details.locationId) !== device.location?.id)
+      detailChanges.locationId = Number(details.locationId);
     if (!Object.keys(changes).length && !Object.keys(detailChanges).length)
       return setStatus({ ok: t("Nothing changed") });
     if (form && form.lockMaxMin < form.lockFirstMin)
@@ -264,209 +266,307 @@ export default function KeypadSettings({ device, targets }) {
     );
 
   return (
-    <form className="group-form" onSubmit={save} aria-label={t("Gate settings")}>
+    <form
+      className="group-form"
+      onSubmit={save}
+      aria-label={t("Gate settings")}
+    >
       {single && (
         <>
           <h3 className="group-title">{t("Details")}</h3>
           <div className="group">
-            {row("Device name", <input value={details.name} onChange={setDetail("name")} required maxLength={60} />)}
+            {row(
+              "Device name",
+              <input
+                value={details.name}
+                onChange={setDetail("name")}
+                required
+                maxLength={60}
+              />,
+            )}
             {row(
               "Location",
-              <select value={details.locationId} onChange={setDetail("locationId")}>
+              <select
+                value={details.locationId}
+                onChange={setDetail("locationId")}
+              >
                 {locations.map((l) => (
-                  <option key={l.id} value={l.id}>{l.name}</option>
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
                 ))}
               </select>,
             )}
-            {row("Firmware", <input value={device.firmware ? `v${device.firmware}` : "—"} readOnly tabIndex={-1} />)}
-            <AppLoginRow device={device} />
-            <CloudLinkRow device={device} />
+            {row(
+              "Firmware",
+              <input
+                value={device.firmware ? `v${device.firmware}` : "—"}
+                readOnly
+                tabIndex={-1}
+              />,
+            )}
+            {!device.gateId && <AppLoginRow device={device} />}
+            <CloudRows device={device} />
           </div>
-          {Number(device.firmware) >= 26 && (
+          {device.rules?.features?.backup && (
             <p className="group-foot">
-              {t("With the limited login the gate refuses factory reset, restore and backup from this app.")}
+              {t("The backup holds every PIN. Keep the file somewhere safe.")}
+            </p>
+          )}
+          {!device.gateId && Number(device.firmware) >= 26 && (
+            <p className="group-foot">
+              {t(
+                "With the limited login the gate refuses factory reset, restore and backup from this app.",
+              )}
             </p>
           )}
         </>
       )}
       {!device.online && (
-        <p className="group-foot">{t("This gate is offline. Its keypad and alarm settings show when it is back.")}</p>
+        <p className="group-foot">
+          {t(
+            "This gate is offline. Its keypad and alarm settings show when it is back.",
+          )}
+        </p>
       )}
-      {loadError && <p className="error group-foot" role="alert">{t(errorMessage(loadError))}</p>}
-      {device.online && !form && !loadError && <p className="muted group-foot" role="status">{t("Loading…")}</p>}
+      {loadError && (
+        <p className="error group-foot" role="alert">
+          {t(errorMessage(loadError))}
+        </p>
+      )}
+      {device.online && !form && !loadError && (
+        <p className="muted group-foot" role="status">
+          {t("Loading…")}
+        </p>
+      )}
       {form && (
-      <>
-      <h3 className="group-title">{t("Keypad security")}</h3>
-      <div className="group">
-        {row(
-          "Lock after wrong PINs",
-          <input {...num("lockAfter")} min="0" max="20" />,
-        )}
-        {row(
-          "First lock (min)",
-          <input {...num("lockFirstMin")} min="1" max="1440" />,
-        )}
-        {row(
-          "Longest lock (min)",
-          <input {...num("lockMaxMin")} min="1" max="1440" />,
-        )}
-        {row(
-          "Shortest PIN for new PINs",
-          <select
-            value={form.minPin}
-            onChange={(e) => set("minPin", Number(e.target.value))}
-          >
-            {[4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => (
-              <option key={n} value={n}>
-                {t("{n} digits", { n })}
-              </option>
-            ))}
-          </select>,
-        )}
-        {form.duressReverse !== undefined &&
-          sw("duressReverse", "PIN typed backwards = duress")}
-      </div>
-      <p className="group-foot">
-        {t(
-          "Wrong PINs lock the keypad. Each further lock doubles the time, up to the longest lock. Cards and flat calls still work.",
-        )}{" "}
-        {t("0 = never")}
-      </p>
-
-      {(form.pulseMs !== undefined || form.doorSensor !== undefined) && (
         <>
-          <h3 className="group-title">{t("Gate relay and door sensor")}</h3>
+          <h3 className="group-title">{t("Keypad security")}</h3>
           <div className="group">
-            {form.pulseMs !== undefined &&
-              row("Open pulse", <input value={t("{ms} ms", { ms: form.pulseMs })} readOnly tabIndex={-1} />)}
-            {form.doorSensor !== undefined &&
-              row("Door sensor connected", <input value={form.doorSensor ? t("Yes") : t("No")} readOnly tabIndex={-1} />)}
+            {row(
+              "Lock after wrong PINs",
+              <input {...num("lockAfter")} min="0" max="20" />,
+            )}
+            {row(
+              "First lock (min)",
+              <input {...num("lockFirstMin")} min="1" max="1440" />,
+            )}
+            {row(
+              "Longest lock (min)",
+              <input {...num("lockMaxMin")} min="1" max="1440" />,
+            )}
+            {row(
+              "Shortest PIN for new PINs",
+              <select
+                value={form.minPin}
+                onChange={(e) => set("minPin", Number(e.target.value))}
+              >
+                {[4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => (
+                  <option key={n} value={n}>
+                    {t("{n} digits", { n })}
+                  </option>
+                ))}
+              </select>,
+            )}
+            {form.duressReverse !== undefined &&
+              sw("duressReverse", "PIN typed backwards = duress")}
           </div>
           <p className="group-foot">
-            {t("Change these on the gate's own dashboard (admin login). With the door sensor off, door alarms are off too.")}
+            {t(
+              "Wrong PINs lock the keypad. Each further lock doubles the time, up to the longest lock. Cards and flat calls still work.",
+            )}{" "}
+            {t("0 = never")}
+          </p>
+
+          {(form.pulseMs !== undefined || form.doorSensor !== undefined) && (
+            <>
+              <h3 className="group-title">{t("Gate relay and door sensor")}</h3>
+              <div className="group">
+                {form.latchOn
+                  ? row(
+                      "Relay mode",
+                      <input
+                        value={t("Latch, held {s} s", { s: form.latchS })}
+                        readOnly
+                        tabIndex={-1}
+                      />,
+                    )
+                  : form.pulseMs !== undefined &&
+                    row(
+                      "Open pulse",
+                      <input
+                        value={t("{ms} ms", { ms: form.pulseMs })}
+                        readOnly
+                        tabIndex={-1}
+                      />,
+                    )}
+                {form.doorSensor !== undefined &&
+                  row(
+                    "Door sensor connected",
+                    <input
+                      value={form.doorSensor ? t("Yes") : t("No")}
+                      readOnly
+                      tabIndex={-1}
+                    />,
+                  )}
+              </div>
+              <p className="group-foot">
+                {installerOnly
+                  ? t(
+                      "Set by the installer. With the door sensor off, door alarms are off too.",
+                    )
+                  : t(
+                      "Change these on the gate's own dashboard (admin login). With the door sensor off, door alarms are off too.",
+                    )}
+              </p>
+            </>
+          )}
+
+          <h3 className="group-title">{t("Exit button")}</h3>
+          <div className="group">
+            {installerOnly ? (
+              <>
+                {row(
+                  "Exit button opens the gate",
+                  <input
+                    value={form.exitOpens ? t("Yes") : t("No")}
+                    readOnly
+                    tabIndex={-1}
+                  />,
+                )}
+                {row(
+                  "Wait between openings (ms)",
+                  <input value={form.exitWaitMs} readOnly tabIndex={-1} />,
+                )}
+              </>
+            ) : (
+              <>
+                {sw("exitOpens", "Exit button opens the gate")}
+                {row(
+                  "Wait between openings (ms)",
+                  <input
+                    {...num("exitWaitMs")}
+                    min="0"
+                    max="60000"
+                    step="100"
+                  />,
+                )}
+              </>
+            )}
+          </div>
+          <p className="group-foot">
+            {installerOnly
+              ? t("Set by the installer.")
+              : t("Default {ms} ms", { ms: form.exitWaitDefaultMs })}
+          </p>
+
+          <h3 className="group-title">{t("Keypad alarm and quiet hours")}</h3>
+          <div className="group">
+            {row(
+              "Keypad alarm length (seconds)",
+              <input {...num("keypadAlarmSec")} min="5" max="600" />,
+            )}
+            {sw("quietOn", "Only raise alarms between these times")}
+            {row(
+              "From",
+              <input
+                type="time"
+                required
+                value={toTime(form.quietFrom)}
+                onChange={(e) => set("quietFrom", fromTime(e.target.value))}
+              />,
+            )}
+            {row(
+              "To",
+              <input
+                type="time"
+                required
+                value={toTime(form.quietTo)}
+                onChange={(e) => set("quietTo", fromTime(e.target.value))}
+              />,
+            )}
+          </div>
+          <p className="group-foot">
+            {t(
+              "Outside these times alarms only go to the history. Forced door, tamper and duress always raise an alarm.",
+            )}
+          </p>
+
+          <h3 className="group-title">{t("Alarms")}</h3>
+          <ul className="group" role="list">
+            {form.alarms.map((a, i) => {
+              const [name, what, unit, range] = ALARMS[a.id] ?? [
+                `Alarm ${a.id}`,
+                "",
+              ];
+              return (
+                <li key={a.id} className="set-row alarm-row">
+                  <span className="alarm-text">
+                    <span>{t(name)}</span>
+                    <span className="muted small">{t(what)}</span>
+                  </span>
+                  {range && (
+                    <span className="alarm-limit">
+                      <input
+                        type="number"
+                        required
+                        min={range[0]}
+                        max={range[1]}
+                        value={a.limit}
+                        aria-label={t("{name} limit", { name: t(name) })}
+                        onChange={(e) =>
+                          setAlarm(
+                            i,
+                            "limit",
+                            e.target.value === "" ? "" : Number(e.target.value),
+                          )
+                        }
+                      />
+                      {unit && <span className="muted small">{unit}</span>}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    className={`sound-btn${a.keypad ? " on" : ""}`}
+                    aria-pressed={a.keypad}
+                    aria-label={t("{name}: keypad sound", { name: t(name) })}
+                    title={t("Keypad sound")}
+                    onClick={() => setAlarm(i, "keypad", !a.keypad)}
+                  >
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.9"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M4 9v6h4l5 4V5L8 9H4z" />
+                      {a.keypad ? (
+                        <path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" />
+                      ) : (
+                        <path d="m17 9 5 6M22 9l-5 6" />
+                      )}
+                    </svg>
+                  </button>
+                  <input
+                    type="checkbox"
+                    className="switch"
+                    checked={a.on}
+                    aria-label={t("{name}: on", { name: t(name) })}
+                    onChange={(e) => setAlarm(i, "on", e.target.checked)}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+          <p className="group-foot">
+            {t("The speaker button also sounds the alarm on the keypad.")}
           </p>
         </>
-      )}
-
-      <h3 className="group-title">{t("Exit button")}</h3>
-      <div className="group">
-        {sw("exitOpens", "Exit button opens the gate")}
-        {row(
-          "Wait between openings (ms)",
-          <input {...num("exitWaitMs")} min="0" max="60000" step="100" />,
-        )}
-      </div>
-      <p className="group-foot">
-        {t("Default {ms} ms", { ms: form.exitWaitDefaultMs })}
-      </p>
-
-      <h3 className="group-title">{t("Keypad alarm and quiet hours")}</h3>
-      <div className="group">
-        {row(
-          "Keypad alarm length (seconds)",
-          <input {...num("keypadAlarmSec")} min="5" max="600" />,
-        )}
-        {sw("quietOn", "Only raise alarms between these times")}
-        {row(
-          "From",
-          <input
-            type="time"
-            required
-            value={toTime(form.quietFrom)}
-            onChange={(e) => set("quietFrom", fromTime(e.target.value))}
-          />,
-        )}
-        {row(
-          "To",
-          <input
-            type="time"
-            required
-            value={toTime(form.quietTo)}
-            onChange={(e) => set("quietTo", fromTime(e.target.value))}
-          />,
-        )}
-      </div>
-      <p className="group-foot">
-        {t(
-          "Outside these times alarms only go to the history. Forced door, tamper and duress always raise an alarm.",
-        )}
-      </p>
-
-      <h3 className="group-title">{t("Alarms")}</h3>
-      <ul className="group" role="list">
-        {form.alarms.map((a, i) => {
-          const [name, what, unit, range] = ALARMS[a.id] ?? [
-            `Alarm ${a.id}`,
-            "",
-          ];
-          return (
-            <li key={a.id} className="set-row alarm-row">
-              <span className="alarm-text">
-                <span>{t(name)}</span>
-                <span className="muted small">{t(what)}</span>
-              </span>
-              {range && (
-                <span className="alarm-limit">
-                  <input
-                    type="number"
-                    required
-                    min={range[0]}
-                    max={range[1]}
-                    value={a.limit}
-                    aria-label={t("{name} limit", { name: t(name) })}
-                    onChange={(e) =>
-                      setAlarm(
-                        i,
-                        "limit",
-                        e.target.value === "" ? "" : Number(e.target.value),
-                      )
-                    }
-                  />
-                  {unit && <span className="muted small">{unit}</span>}
-                </span>
-              )}
-              <button
-                type="button"
-                className={`sound-btn${a.keypad ? " on" : ""}`}
-                aria-pressed={a.keypad}
-                aria-label={t("{name}: keypad sound", { name: t(name) })}
-                title={t("Keypad sound")}
-                onClick={() => setAlarm(i, "keypad", !a.keypad)}
-              >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.9"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M4 9v6h4l5 4V5L8 9H4z" />
-                  {a.keypad ? (
-                    <path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" />
-                  ) : (
-                    <path d="m17 9 5 6M22 9l-5 6" />
-                  )}
-                </svg>
-              </button>
-              <input
-                type="checkbox"
-                className="switch"
-                checked={a.on}
-                aria-label={t("{name}: on", { name: t(name) })}
-                onChange={(e) => setAlarm(i, "on", e.target.checked)}
-              />
-            </li>
-          );
-        })}
-      </ul>
-      <p className="group-foot">
-        {t("The speaker button also sounds the alarm on the keypad.")}
-      </p>
-      </>
       )}
 
       {status?.errors && (

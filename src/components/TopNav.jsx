@@ -25,6 +25,7 @@ export default function TopNav() {
             {t('Notifications')}
             {unread > 0 && <span className="badge" aria-label={t('{n} unread', { n: unread })}>{unread > 99 ? '99+' : unread}</span>}
           </NavLink>
+          {me?.role === 'ADMIN' && <NavLink to="/admin">{t('Admin')}</NavLink>}
         </nav>
         <Link to="/account" className="avatar-link" aria-label={t('Account')}>
           <span className="avatar">{initials(me?.name)}</span>

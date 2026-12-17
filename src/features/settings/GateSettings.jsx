@@ -8,7 +8,8 @@ const ALL = "all";
 
 export default function GateSettings() {
   const t = useT();
-  const { data: devices = [] } = useGetDevicesQuery();
+  const { data: all_ = [] } = useGetDevicesQuery();
+  const devices = all_.filter((d) => d.role !== "MEMBER");
   const [picked, setPicked] = useState("");
   const all = picked === ALL;
   const sourceId = all

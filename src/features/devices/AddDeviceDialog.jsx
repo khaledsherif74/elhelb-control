@@ -1,12 +1,11 @@
 import { useState } from "react";
 import Dialog from "../../components/Dialog";
-import CloudLinkKey from "./CloudLinkKey";
 import {
-  useAddCloudDeviceMutation,
   useAddDeviceMutation,
   useAddLocationMutation,
+  useClaimByButtonMutation,
+  useClaimByCodeMutation,
   useGetLocationsQuery,
-  useLazyDiscoverDevicesQuery,
 } from "./devicesApi";
 import { errorMessage } from "../../app/api";
 import { useT } from "../../i18n";
@@ -16,115 +15,41 @@ const empty = {
   name: "",
   locationId: "",
   newLocation: "",
+  code: "",
   url: "http://",
   username: "admin",
   password: "",
-  bridgeId: null,
-  uid: null,
 };
 
-function FoundGates({ onPick, picked }) {
-  const t = useT();
-  const [search, { data: found, isFetching, error }] =
-    useLazyDiscoverDevicesQuery();
-  return (
-    <div className="stack found-gates">
-      <button
-        type="button"
-        className="btn btn-outline"
-        onClick={() => search()}
-        disabled={isFetching}
-      >
-        {isFetching ? t("Searching…") : t("Search the network")}
-      </button>
-      {error && (
-        <p className="error small" role="alert">
-          {t(errorMessage(error))}
-        </p>
-      )}
-      {found && !isFetching && found.length === 0 && (
-        <p className="hint">{t("No gates found. Enter the address below.")}</p>
-      )}
-      {found?.length > 0 && (
-        <ul className="group" role="list" aria-label={t("Gates found")}>
-          {found.map((g) => (
-            <li key={`${g.bridgeId}${g.uid}`}>
-              <button
-                type="button"
-                className={`set-row found-row${picked === g.uid ? " picked" : ""}`}
-                disabled={!!g.deviceId}
-                aria-pressed={picked === g.uid}
-                onClick={() => onPick(g)}
-              >
-                <span className="alarm-text">
-                  <span>{g.name || t("Gate Controller")}</span>
-                  <span className="muted small">
-                    {[
-                      g.uid,
-                      g.firmware && `v${g.firmware}`,
-                      new URL(g.url).host,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                </span>
-                <span className="muted small">
-                  {g.deviceId
-                    ? t("Already added")
-                    : picked === g.uid
-                      ? t("Picked")
-                      : t("Use")}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
+const MODES = [
+  ["code", "Claim code"],
+  ["button", "Gate button"],
+  ...(import.meta.env.DEV ? [["lan", "Address (dev)"]] : []),
+];
 
 export default function AddDeviceDialog({ open, onClose }) {
   const { data: locations = [] } = useGetLocationsQuery();
   const [addLocation, locState] = useAddLocationMutation();
   const [addDevice, devState] = useAddDeviceMutation();
-  const [addCloud, cloudState] = useAddCloudDeviceMutation();
+  const [claimCode, codeState] = useClaimByCodeMutation();
+  const [claimButton, buttonState] = useClaimByButtonMutation();
   const [form, setForm] = useState(empty);
-  // "lan": address on the building network (direct or through the Pi bridge).
-  // "cloud": firmware v27 dials out to the server; no Pi. The key is shown once after saving.
-  const [mode, setMode] = useState("lan");
-  const [created, setCreated] = useState(null);
-  const cloud = mode === "cloud";
-  const set = (k) => (e) =>
-    setForm({
-      ...form,
-      [k]: e.target.value,
-      ...(k === "url" && { bridgeId: null, uid: null }),
-    });
+  const [mode, setMode] = useState("code");
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const t = useT();
   const locationId =
     form.locationId || (locations.length ? String(locations[0].id) : NEW);
-  const busy = locState.isLoading || devState.isLoading || cloudState.isLoading;
-  const error = (cloud ? cloudState.error : devState.error) || locState.error;
+  const states = { code: codeState, button: buttonState, lan: devState };
+  const busy = locState.isLoading || states[mode].isLoading;
+  const error = states[mode].error || locState.error;
 
   const close = () => {
     setForm(empty);
-    setMode("lan");
-    setCreated(null);
-    devState.reset();
-    cloudState.reset();
+    setMode("code");
+    Object.values(states).forEach((s) => s.reset());
     locState.reset();
     onClose();
   };
-
-  const pick = (g) =>
-    setForm({
-      ...form,
-      name: form.name || g.name,
-      url: g.url,
-      bridgeId: g.bridgeId,
-      uid: g.uid,
-    });
 
   const submit = async (e) => {
     e.preventDefault();
@@ -133,19 +58,17 @@ export default function AddDeviceDialog({ open, onClose }) {
         locationId === NEW
           ? (await addLocation({ name: form.newLocation }).unwrap()).id
           : Number(locationId);
-      if (cloud) {
-        const res = await addCloud({ name: form.name, locationId: locId }).unwrap();
-        setCreated(res.link);
-        return;
-      }
-      await addDevice({
-        name: form.name,
-        locationId: locId,
-        url: form.url,
-        username: form.username,
-        password: form.password,
-        ...(form.bridgeId && { bridgeId: form.bridgeId }),
-      }).unwrap();
+      const base = { name: form.name, locationId: locId };
+      if (mode === "code")
+        await claimCode({ ...base, code: form.code }).unwrap();
+      else if (mode === "button") await claimButton(base).unwrap();
+      else
+        await addDevice({
+          ...base,
+          url: form.url,
+          username: form.username,
+          password: form.password,
+        }).unwrap();
       close();
     } catch {
       /* shown below */
@@ -154,27 +77,18 @@ export default function AddDeviceDialog({ open, onClose }) {
 
   return (
     <Dialog open={open} title={t("Add device")} onClose={close}>
-      {created ? (
-        <div className="stack">
-          <p>{t("{name} is added. It shows online once the gate connects.", { name: form.name })}</p>
-          <CloudLinkKey link={created} />
-          <div className="dialog-actions">
-            <button type="button" className="btn btn-primary" onClick={close}>
-              {t("Done")}
-            </button>
-          </div>
-        </div>
-      ) : (
       <form className="stack" onSubmit={submit}>
-        <div className="segmented" style={{ "--n": 2 }} role="radiogroup" aria-label={t("How the app reaches the gate")}>
-          {[
-            ["lan", "Building network"],
-            ["cloud", "Cloud link (v27)"],
-          ].map(([value, label]) => (
+        <div
+          className="segmented"
+          style={{ "--n": MODES.length }}
+          role="radiogroup"
+          aria-label={t("How to add the gate")}
+        >
+          {MODES.map(([value, label]) => (
             <label key={value} className="segmented-item">
               <input
                 type="radio"
-                name="reach"
+                name="how"
                 value={value}
                 checked={mode === value}
                 onChange={() => setMode(value)}
@@ -183,12 +97,36 @@ export default function AddDeviceDialog({ open, onClose }) {
             </label>
           ))}
         </div>
-        {cloud ? (
-          <p className="hint">
-            {t("For gates with firmware v27 and no Pi: the gate connects to the app by itself. You get a key to enter on the gate.")}
-          </p>
-        ) : (
-          <FoundGates onPick={pick} picked={form.uid} />
+        {mode === "code" && (
+          <label className="field">
+            {t("Claim code")}
+            <input
+              value={form.code}
+              onChange={set("code")}
+              placeholder="K7M3-PQ9XRT"
+              required
+              minLength={6}
+              maxLength={20}
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+            />
+            <span className="hint">
+              {t("On the sticker inside the gate's box.")}
+            </span>
+          </label>
+        )}
+        {mode === "button" && (
+          <ol className="steps">
+            <li>
+              {t(
+                "Briefly press the button inside the gate (under 2 seconds). The keypad beeps once.",
+              )}
+            </li>
+            <li>
+              {t("Within 2 minutes, from the same Wi-Fi as the gate, tap Add.")}
+            </li>
+          </ol>
         )}
         <label className="field">
           {t("Name")}
@@ -223,46 +161,40 @@ export default function AddDeviceDialog({ open, onClose }) {
             />
           </label>
         )}
-        {!cloud && (
-        <>
-        <label className="field">
-          {t("Device address")}
-          <input
-            value={form.url}
-            onChange={set("url")}
-            placeholder="http://192.168.1.166"
-            required
-            inputMode="url"
-          />
-          <span className="hint">
-            {t("Its address on the building Wi-Fi.")}
-          </span>
-        </label>
-        <div className="row-2">
-          <label className="field">
-            {t("User")}
-            <input
-              value={form.username}
-              onChange={set("username")}
-              required
-              autoComplete="off"
-            />
-          </label>
-          <label className="field">
-            {t("Web password")}
-            <input
-              type="password"
-              value={form.password}
-              onChange={set("password")}
-              required
-              autoComplete="new-password"
-            />
-          </label>
-        </div>
-        <p className="hint">
-          {t("We check that the app can reach the device before saving.")}
-        </p>
-        </>
+        {mode === "lan" && (
+          <>
+            <label className="field">
+              {t("Device address")}
+              <input
+                value={form.url}
+                onChange={set("url")}
+                placeholder="http://192.168.1.166"
+                required
+                inputMode="url"
+              />
+            </label>
+            <div className="row-2">
+              <label className="field">
+                {t("User")}
+                <input
+                  value={form.username}
+                  onChange={set("username")}
+                  required
+                  autoComplete="off"
+                />
+              </label>
+              <label className="field">
+                {t("Web password")}
+                <input
+                  type="password"
+                  value={form.password}
+                  onChange={set("password")}
+                  required
+                  autoComplete="new-password"
+                />
+              </label>
+            </div>
+          </>
         )}
         {error && (
           <p className="error" role="alert">
@@ -274,11 +206,10 @@ export default function AddDeviceDialog({ open, onClose }) {
             {t("Cancel")}
           </button>
           <button className="btn btn-primary" disabled={busy}>
-            {busy ? (cloud ? t("Saving…") : t("Checking device…")) : t("Save")}
+            {busy ? t("Adding…") : t("Add")}
           </button>
         </div>
       </form>
-      )}
     </Dialog>
   );
 }

@@ -33,6 +33,7 @@ export const api = createApi({
     "Notifications",
     "Log",
     "DeviceSettings",
+    "Members",
   ],
   endpoints: () => ({}),
 });

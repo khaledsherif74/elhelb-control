@@ -11,8 +11,10 @@ import { confirmAction } from "../../components/AskHost";
 export function GateWarnings({ device }) {
   const t = useT();
   const [tamperOk, { isLoading, error }] = useTamperOkMutation();
-  const tampered = device.tamper?.active;
-  if (!tampered && !device.installerDefault && !device.doorFault) return null;
+  const tampered = device.tamper?.active && device.role !== "MEMBER";
+  const clockOff = device.clock === "unknown" || device.clock === "estimated";
+  if (!tampered && !device.installerDefault && !device.doorFault && !clockOff)
+    return null;
   return (
     <div className="stack">
       {tampered && (
@@ -51,6 +53,18 @@ export function GateWarnings({ device }) {
             <strong>{t("Door sensor not reading")}</strong>{" "}
             {t(
               "The gate is set to have a door sensor, but it gives no reading. Door alarms can't work until it is checked.",
+            )}
+          </span>
+        </div>
+      )}
+      {clockOff && (
+        <div className="banner banner-warn" role="note">
+          <span>
+            <strong>{t("Gate clock not synced")}</strong>{" "}
+            {t(
+              device.clock === "unknown"
+                ? "The gate has no time yet, so history times are missing. It sets its clock when it reaches the internet."
+                : "The gate restarted without internet and is estimating the time. History times may be a little off.",
             )}
           </span>
         </div>
@@ -129,6 +143,11 @@ export default function StatusCard({ device }) {
           {t(TITLE[device.status] ?? "Checking…")}
         </span>
         <span className="muted">{eventText(device, t)}</span>
+        {device.ringing && (
+          <span className="small">
+            {t("The keypad is ringing for a visitor")}
+          </span>
+        )}
         {error && (
           <span className="error" role="alert">
             {t(errorMessage(error, "Could not open"))}

@@ -33,33 +33,28 @@ const keypad = {
   doorSensor: false,
   alarms: [],
 };
-const link = { url: "wss://elhelb-control.runasp.net/gate-link", key: "gl_abcdefghijklmnopqrstuvwxyz012345" };
 
 describe("v27", () => {
-  test("Add device by cloud link: name and location only, then the key once", async () => {
+  test("Add device by claim code: code, name and location", async () => {
     const user = userEvent.setup();
     const posted = [];
     mockFetch({
       "GET /api/devices": [],
       "GET /api/locations": [{ id: 1, name: "Alex" }],
       "GET /api/me": me,
-      "POST /api/devices/cloud": async (req) => {
+      "POST /api/devices/claim": async (req) => {
         posted.push(await req.json());
-        return [201, { device: device({ id: 7, online: false }), link }];
+        return [201, device({ id: 7, gateId: 3, role: "OWNER" })];
       },
     });
     renderApp("/");
     await user.click((await screen.findAllByRole("button", { name: "Add device" }))[0]);
     const dlg = screen.getByRole("dialog", { name: "Add device" });
-    await user.click(within(dlg).getByRole("radio", { name: "Cloud link (v27)" }));
-    expect(within(dlg).queryByLabelText(/Device address/)).toBeNull();
     expect(within(dlg).queryByLabelText("Web password")).toBeNull();
+    await user.type(within(dlg).getByRole("textbox", { name: /Claim code/ }), "k7m3-pq9xrt");
     await user.type(within(dlg).getByLabelText("Name"), "Back Gate");
-    await user.click(within(dlg).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(posted).toEqual([{ name: "Back Gate", locationId: 1 }]));
-    expect(await within(dlg).findByLabelText("Server address")).toHaveValue(link.url);
-    expect(within(dlg).getByLabelText("Key")).toHaveValue(link.key);
-    expect(within(dlg).getByText(/shown only once/)).toBeInTheDocument();
+    await user.click(within(dlg).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(posted).toEqual([{ code: "k7m3-pq9xrt", name: "Back Gate", locationId: 1 }]));
   });
 
   test("gate page: door sensor fault warning and cloud link in the header", async () => {
@@ -94,31 +89,29 @@ describe("v27", () => {
     await waitFor(() => expect(reads).toBe(2));
   });
 
-  test("settings: make a cloud link key; pulse and door sensor are read-only", async () => {
+  test("settings: a claimed gate shows its cloud link and the backup download; pulse is read-only", async () => {
     const user = userEvent.setup();
-    const posted = [];
+    let downloads = 0;
     mockFetch({
       "GET /api/me": me,
       "GET /api/notifications": { unreadCount: 0, items: [] },
       "GET /api/locations": [{ id: 1, name: "Alex" }],
-      "GET /api/devices": [device()],
-      "GET /api/devices/1": device({ firmware: "27", rules: rules27, linkSince: null, linked: false }),
+      "GET /api/devices": [device({ gateId: 3, role: "OWNER" })],
+      "GET /api/devices/1": device({ firmware: "27.2", gateId: 3, role: "OWNER", rules: { ...rules27, features: { ...rules27.features, backup: true } }, linked: true }),
       "GET /api/devices/1/settings": keypad,
-      "POST /api/devices/1/cloud-link": () => {
-        posted.push("key");
-        return [201, { ...link, since: new Date().toISOString() }];
+      "GET /api/devices/1/backup": () => {
+        downloads++;
+        return [200, { gate: "gc-1", residents: [], codes: [] }];
       },
     });
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    URL.revokeObjectURL = vi.fn();
     renderApp("/settings");
     const form = await screen.findByRole("form", { name: "Gate settings" });
-    expect(await within(form).findByText("Not set up")).toBeInTheDocument();
-    expect(await within(form).findByLabelText("Open pulse")).toHaveValue("1000 ms");
-    expect(within(form).getByLabelText("Open pulse")).toHaveAttribute("readonly");
-    expect(within(form).getByLabelText("Door sensor connected")).toHaveValue("No");
-
-    await user.click(within(form).getByRole("button", { name: "Make key" }));
-    await waitFor(() => expect(posted).toEqual(["key"]));
-    const dlg = await screen.findByRole("dialog", { name: "Cloud link key" });
-    expect(within(dlg).getByLabelText("Key")).toHaveValue(link.key);
+    expect(await within(form).findByText("Connected")).toBeInTheDocument();
+    expect(within(form).queryByRole("button", { name: "Use limited login" })).toBeNull();
+    expect(await within(form).findByLabelText("Open pulse")).toHaveAttribute("readonly");
+    await user.click(within(form).getByRole("button", { name: "Download" }));
+    await waitFor(() => expect(downloads).toBe(1));
   });
 });
