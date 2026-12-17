@@ -117,7 +117,8 @@ describe("v27.2 roles and admin console", () => {
     renderApp("/admin/gates");
     expect(await screen.findByRole("link", { name: "Main Gate" })).toBeInTheDocument();
     expect(screen.getByText("gc-e465b8f46f78")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Admin" })).toBeInTheDocument();
+    // Reached by typing /admin: no link in the top nav.
+    expect(screen.queryByRole("link", { name: "Admin" })).not.toBeInTheDocument();
   });
 });
 
