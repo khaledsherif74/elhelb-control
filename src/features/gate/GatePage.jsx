@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 import { useGetDeviceQuery } from "./gateApi";
 import { errorMessage } from "../../app/api";
 import StatusCard, { GateHeader, GateWarnings } from "./StatusCard";
@@ -7,12 +7,13 @@ import GuestPins from "./GuestPins";
 import Residents from "./Residents";
 import HistoryTab from "./HistoryTab";
 import PeopleTab from "./PeopleTab";
+import { canDo } from "./can";
 import { useT } from "../../i18n";
 
 export default function GatePage() {
   const id = Number(useParams().id);
   const { data: device, error, isLoading } = useGetDeviceQuery(id);
-  const [tab, setTab] = useState("History");
+  const [tab, setTab] = useState(null);
   const t = useT();
 
   if (isLoading)
@@ -28,7 +29,19 @@ export default function GatePage() {
       </p>
     );
 
-  if (device.role === "MEMBER")
+  const TABS = [
+    ...(canDo(device, "activityLog") ? ["History"] : []),
+    ...(canDo(device, "guestPins", "editResidents", "addFamily", "credentials")
+      ? ["Family & users"]
+      : []),
+    ...(device.gateId &&
+    canDo(device, "inviteResidents", "createRenter", "extendRenter")
+      ? ["People"]
+      : []),
+  ];
+  const active = TABS.includes(tab) ? tab : TABS[0];
+
+  if (!TABS.length)
     return (
       <section className="stack">
         <GateHeader device={device} />
@@ -39,11 +52,6 @@ export default function GatePage() {
         </div>
       </section>
     );
-  const TABS = [
-    "History",
-    "Family & users",
-    ...(device.gateId ? ["People"] : []),
-  ];
 
   return (
     <section className="stack">
@@ -60,7 +68,7 @@ export default function GatePage() {
                 key={name}
                 role="tab"
                 id={`tab-${TABS.indexOf(name)}`}
-                aria-selected={tab === name}
+                aria-selected={active === name}
                 aria-controls="tabpanel"
                 onClick={() => setTab(name)}
               >
@@ -71,17 +79,19 @@ export default function GatePage() {
           <div
             role="tabpanel"
             id="tabpanel"
-            aria-labelledby={`tab-${TABS.indexOf(tab)}`}
+            aria-labelledby={`tab-${TABS.indexOf(active)}`}
             className="stack"
           >
-            {tab === "Family & users" && (
+            {active === "Family & users" && (
               <>
-                <GuestPins device={device} />
-                <Residents device={device} />
+                {canDo(device, "guestPins") && <GuestPins device={device} />}
+                {canDo(device, "editResidents", "addFamily", "credentials") && (
+                  <Residents device={device} />
+                )}
               </>
             )}
-            {tab === "History" && <HistoryTab device={device} />}
-            {tab === "People" && <PeopleTab device={device} />}
+            {active === "History" && <HistoryTab device={device} />}
+            {active === "People" && <PeopleTab device={device} />}
           </div>
         </div>
       </div>

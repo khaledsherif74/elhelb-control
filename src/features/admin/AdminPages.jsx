@@ -578,6 +578,10 @@ const FEATURES = [
   ["roles", "Roles on cloud calls"],
   ["claiming", "Claim by code or button"],
   ["backup", "Owner backup download"],
+  ["ble", "Bluetooth phone open"],
+  ["restart", "Restart from the app"],
+  ["fixedSecurity", "Lock and PIN rules fixed on the gate"],
+  ["latchAutoRed", "Latch: red again when the door opens"],
 ];
 
 export function AdminFirmware() {

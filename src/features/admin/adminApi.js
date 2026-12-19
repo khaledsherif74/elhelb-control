@@ -1,7 +1,9 @@
 import { api } from "../../app/api";
 
 const adminApi = api
-  .enhanceEndpoints({ addTagTypes: ["AdminGate", "AdminUser", "Audit"] })
+  .enhanceEndpoints({
+    addTagTypes: ["AdminGate", "AdminUser", "Audit", "Perms"],
+  })
   .injectEndpoints({
     endpoints: (b) => ({
       getOverview: b.query({
@@ -68,6 +70,25 @@ const adminApi = api
         query: () => "/admin/audit",
         providesTags: ["Audit"],
       }),
+      getPermissions: b.query({
+        query: (gateId = 0) => ({
+          url: "/admin/permissions",
+          params: { gateId },
+        }),
+        providesTags: ["Perms"],
+      }),
+      setPermission: b.mutation({
+        query: (body) => ({ url: "/admin/permissions", method: "PUT", body }),
+        invalidatesTags: ["Perms", "Audit"],
+      }),
+      setPerson: b.mutation({
+        query: ({ gateId, deviceId, ...body }) => ({
+          url: `/admin/gates/${gateId}/people/${deviceId}`,
+          method: "PATCH",
+          body,
+        }),
+        invalidatesTags: ["AdminGate", "Audit"],
+      }),
     }),
   });
 
@@ -86,4 +107,7 @@ export const {
   useAddAdminUserMutation,
   useGetFirmwareQuery,
   useGetAuditQuery,
+  useGetPermissionsQuery,
+  useSetPermissionMutation,
+  useSetPersonMutation,
 } = adminApi;

@@ -5,11 +5,13 @@ import {
   useSwitchToAppLoginMutation,
   useUpdateDeviceMutation,
   useUpdateDeviceSettingsMutation,
+  useRestartDeviceMutation,
 } from "../gate/gateApi";
+import { scopeOf, canDo } from "../gate/can";
 import { useGetLocationsQuery } from "../devices/devicesApi";
 import { errorMessage } from "../../app/api";
 import { useT } from "../../i18n";
-import { promptText } from "../../components/AskHost";
+import { confirmAction, promptText } from "../../components/AskHost";
 
 const ALARMS = [
   ["Wrong PINs", "Wrong PINs in a row", "", [1, 50]],
@@ -91,6 +93,8 @@ function CloudRows({ device }) {
   const t = useT();
   const [load, { isFetching, error }] = useLazyGetBackupQuery();
   if (!device.gateId) return null;
+  const canBackup =
+    device.rules?.features?.backup && scopeOf(device, "backup") !== "none";
   const download = async () => {
     try {
       const data = await load(device.id).unwrap();
@@ -113,7 +117,7 @@ function CloudRows({ device }) {
           {device.linked ? t("Connected") : t("Not connected")}
         </span>
       </div>
-      {device.rules?.features?.backup && (
+      {canBackup && (
         <div className="set-row">
           <span>{t("Backup")}</span>
           <button
@@ -125,6 +129,50 @@ function CloudRows({ device }) {
             {isFetching ? t("Downloading…") : t("Download")}
           </button>
         </div>
+      )}
+      {error && (
+        <p className="error group-foot" role="alert">
+          {t(errorMessage(error))}
+        </p>
+      )}
+    </>
+  );
+}
+
+function RestartRow({ device }) {
+  const t = useT();
+  const [restart, { isLoading, error, isSuccess }] = useRestartDeviceMutation();
+  if (!device.rules?.features?.restart || scopeOf(device, "restart") === "none")
+    return null;
+  const go = async () => {
+    if (
+      await confirmAction(
+        t(
+          "Restart {name}? The keypad and the app can't reach it for about a minute. The restart is written to the log.",
+          { name: device.name },
+        ),
+        { confirmLabel: t("Restart"), danger: true },
+      )
+    )
+      restart(device.id);
+  };
+  return (
+    <>
+      <div className="set-row">
+        <span>{t("Restart gate")}</span>
+        <button
+          type="button"
+          className="btn btn-sm btn-outline"
+          disabled={isLoading || !device.online}
+          onClick={go}
+        >
+          {isLoading ? t("Restarting…") : t("Restart")}
+        </button>
+      </div>
+      {isSuccess && (
+        <p className="ok-text group-foot" role="status">
+          {t("Restart sent")}
+        </p>
       )}
       {error && (
         <p className="error group-foot" role="alert">
@@ -162,9 +210,20 @@ export function changesBetween(base, form) {
 export default function KeypadSettings({ device, targets }) {
   const t = useT();
   const single = targets.length === 1;
+  const canKeypad = canDo(
+    device,
+    "securitySettings",
+    "alarmSettings",
+    "lockSettings",
+  );
+  const canSec = scopeOf(device, "securitySettings") === "all";
+  const canAlarm = scopeOf(device, "alarmSettings") === "all";
+  const canLock = scopeOf(device, "lockSettings") === "all";
+  const canBackup =
+    device.rules?.features?.backup && scopeOf(device, "backup") !== "none";
   const { data: base, error: loadError } = useGetDeviceSettingsQuery(
     device.id,
-    { skip: !device.online },
+    { skip: !device.online || !canKeypad },
   );
   const { data: locations = [] } = useGetLocationsQuery();
   const [updateDevice] = useUpdateDeviceMutation();
@@ -185,6 +244,7 @@ export default function KeypadSettings({ device, targets }) {
     setForm({ ...form, [k]: v });
   };
   const installerOnly = !!device.rules?.features?.installerSettings;
+  const fixedSecurity = !!device.rules?.features?.fixedSecurity;
   const num = (k) => ({
     type: "number",
     required: true,
@@ -307,8 +367,9 @@ export default function KeypadSettings({ device, targets }) {
             )}
             {!device.gateId && <AppLoginRow device={device} />}
             <CloudRows device={device} />
+            <RestartRow device={device} />
           </div>
-          {device.rules?.features?.backup && (
+          {canBackup && (
             <p className="group-foot">
               {t("The backup holds every PIN. Keep the file somewhere safe.")}
             </p>
@@ -334,238 +395,271 @@ export default function KeypadSettings({ device, targets }) {
           {t(errorMessage(loadError))}
         </p>
       )}
-      {device.online && !form && !loadError && (
+      {device.online && canKeypad && !form && !loadError && (
         <p className="muted group-foot" role="status">
           {t("Loading…")}
         </p>
       )}
       {form && (
         <>
-          <h3 className="group-title">{t("Keypad security")}</h3>
-          <div className="group">
-            {row(
-              "Lock after wrong PINs",
-              <input {...num("lockAfter")} min="0" max="20" />,
-            )}
-            {row(
-              "First lock (min)",
-              <input {...num("lockFirstMin")} min="1" max="1440" />,
-            )}
-            {row(
-              "Longest lock (min)",
-              <input {...num("lockMaxMin")} min="1" max="1440" />,
-            )}
-            {row(
-              "Shortest PIN for new PINs",
-              <select
-                value={form.minPin}
-                onChange={(e) => set("minPin", Number(e.target.value))}
-              >
-                {[4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => (
-                  <option key={n} value={n}>
-                    {t("{n} digits", { n })}
-                  </option>
-                ))}
-              </select>,
-            )}
-            {form.duressReverse !== undefined &&
-              sw("duressReverse", "PIN typed backwards = duress")}
-          </div>
-          <p className="group-foot">
-            {t(
-              "Wrong PINs lock the keypad. Each further lock doubles the time, up to the longest lock. Cards and flat calls still work.",
-            )}{" "}
-            {t("0 = never")}
-          </p>
-
-          {(form.pulseMs !== undefined || form.doorSensor !== undefined) && (
+          {canSec && (
             <>
-              <h3 className="group-title">{t("Gate relay and door sensor")}</h3>
+              <h3 className="group-title">{t("Keypad security")}</h3>
               <div className="group">
-                {form.latchOn
-                  ? row(
-                      "Relay mode",
-                      <input
-                        value={t("Latch, held {s} s", { s: form.latchS })}
-                        readOnly
-                        tabIndex={-1}
-                      />,
-                    )
-                  : form.pulseMs !== undefined &&
-                    row(
-                      "Open pulse",
-                      <input
-                        value={t("{ms} ms", { ms: form.pulseMs })}
-                        readOnly
-                        tabIndex={-1}
-                      />,
+                {!fixedSecurity && (
+                  <>
+                    {row(
+                      "Lock after wrong PINs",
+                      <input {...num("lockAfter")} min="0" max="20" />,
                     )}
-                {form.doorSensor !== undefined &&
-                  row(
-                    "Door sensor connected",
-                    <input
-                      value={form.doorSensor ? t("Yes") : t("No")}
-                      readOnly
-                      tabIndex={-1}
-                    />,
-                  )}
+                    {row(
+                      "First lock (min)",
+                      <input {...num("lockFirstMin")} min="1" max="1440" />,
+                    )}
+                    {row(
+                      "Longest lock (min)",
+                      <input {...num("lockMaxMin")} min="1" max="1440" />,
+                    )}
+                    {row(
+                      "Shortest PIN for new PINs",
+                      <select
+                        value={form.minPin}
+                        onChange={(e) => set("minPin", Number(e.target.value))}
+                      >
+                        {[4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => (
+                          <option key={n} value={n}>
+                            {t("{n} digits", { n })}
+                          </option>
+                        ))}
+                      </select>,
+                    )}
+                  </>
+                )}
+                {form.duressReverse !== undefined &&
+                  sw("duressReverse", "PIN typed backwards = duress")}
               </div>
               <p className="group-foot">
-                {installerOnly
-                  ? t(
-                      "Set by the installer. With the door sensor off, door alarms are off too.",
-                    )
-                  : t(
-                      "Change these on the gate's own dashboard (admin login). With the door sensor off, door alarms are off too.",
-                    )}
+                {fixedSecurity ? (
+                  t(
+                    "On this firmware the keypad lock after wrong PINs and the shortest PIN are fixed. Cards and flat calls still work during a lock.",
+                  )
+                ) : (
+                  <>
+                    {t(
+                      "Wrong PINs lock the keypad. Each further lock doubles the time, up to the longest lock. Cards and flat calls still work.",
+                    )}{" "}
+                    {t("0 = never")}
+                  </>
+                )}
               </p>
             </>
           )}
 
-          <h3 className="group-title">{t("Exit button")}</h3>
-          <div className="group">
-            {installerOnly ? (
-              <>
-                {row(
-                  "Exit button opens the gate",
-                  <input
-                    value={form.exitOpens ? t("Yes") : t("No")}
-                    readOnly
-                    tabIndex={-1}
-                  />,
-                )}
-                {row(
-                  "Wait between openings (ms)",
-                  <input value={form.exitWaitMs} readOnly tabIndex={-1} />,
-                )}
-              </>
-            ) : (
-              <>
-                {sw("exitOpens", "Exit button opens the gate")}
-                {row(
-                  "Wait between openings (ms)",
-                  <input
-                    {...num("exitWaitMs")}
-                    min="0"
-                    max="60000"
-                    step="100"
-                  />,
-                )}
-              </>
-            )}
-          </div>
-          <p className="group-foot">
-            {installerOnly
-              ? t("Set by the installer.")
-              : t("Default {ms} ms", { ms: form.exitWaitDefaultMs })}
-          </p>
-
-          <h3 className="group-title">{t("Keypad alarm and quiet hours")}</h3>
-          <div className="group">
-            {row(
-              "Keypad alarm length (seconds)",
-              <input {...num("keypadAlarmSec")} min="5" max="600" />,
-            )}
-            {sw("quietOn", "Only raise alarms between these times")}
-            {row(
-              "From",
-              <input
-                type="time"
-                required
-                value={toTime(form.quietFrom)}
-                onChange={(e) => set("quietFrom", fromTime(e.target.value))}
-              />,
-            )}
-            {row(
-              "To",
-              <input
-                type="time"
-                required
-                value={toTime(form.quietTo)}
-                onChange={(e) => set("quietTo", fromTime(e.target.value))}
-              />,
-            )}
-          </div>
-          <p className="group-foot">
-            {t(
-              "Outside these times alarms only go to the history. Forced door, tamper and duress always raise an alarm.",
-            )}
-          </p>
-
-          <h3 className="group-title">{t("Alarms")}</h3>
-          <ul className="group" role="list">
-            {form.alarms.map((a, i) => {
-              const [name, what, unit, range] = ALARMS[a.id] ?? [
-                `Alarm ${a.id}`,
-                "",
-              ];
-              return (
-                <li key={a.id} className="set-row alarm-row">
-                  <span className="alarm-text">
-                    <span>{t(name)}</span>
-                    <span className="muted small">{t(what)}</span>
-                  </span>
-                  {range && (
-                    <span className="alarm-limit">
-                      <input
-                        type="number"
-                        required
-                        min={range[0]}
-                        max={range[1]}
-                        value={a.limit}
-                        aria-label={t("{name} limit", { name: t(name) })}
-                        onChange={(e) =>
-                          setAlarm(
-                            i,
-                            "limit",
-                            e.target.value === "" ? "" : Number(e.target.value),
-                          )
-                        }
-                      />
-                      {unit && <span className="muted small">{unit}</span>}
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    className={`sound-btn${a.keypad ? " on" : ""}`}
-                    aria-pressed={a.keypad}
-                    aria-label={t("{name}: keypad sound", { name: t(name) })}
-                    title={t("Keypad sound")}
-                    onClick={() => setAlarm(i, "keypad", !a.keypad)}
-                  >
-                    <svg
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.9"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M4 9v6h4l5 4V5L8 9H4z" />
-                      {a.keypad ? (
-                        <path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" />
-                      ) : (
-                        <path d="m17 9 5 6M22 9l-5 6" />
+          {canLock && (
+            <>
+              {(form.pulseMs !== undefined ||
+                form.doorSensor !== undefined) && (
+                <>
+                  <h3 className="group-title">
+                    {t("Gate relay and door sensor")}
+                  </h3>
+                  <div className="group">
+                    {form.latchOn
+                      ? row(
+                          "Relay mode",
+                          <input
+                            value={t("Latch, held {s} s", { s: form.latchS })}
+                            readOnly
+                            tabIndex={-1}
+                          />,
+                        )
+                      : form.pulseMs !== undefined &&
+                        row(
+                          "Open pulse",
+                          <input
+                            value={t("{ms} ms", { ms: form.pulseMs })}
+                            readOnly
+                            tabIndex={-1}
+                          />,
+                        )}
+                    {form.doorSensor !== undefined &&
+                      row(
+                        "Door sensor connected",
+                        <input
+                          value={form.doorSensor ? t("Yes") : t("No")}
+                          readOnly
+                          tabIndex={-1}
+                        />,
                       )}
-                    </svg>
-                  </button>
+                  </div>
+                  <p className="group-foot">
+                    {installerOnly
+                      ? t(
+                          "Set by the installer. With the door sensor off, door alarms are off too.",
+                        )
+                      : t(
+                          "Change these on the gate's own dashboard (admin login). With the door sensor off, door alarms are off too.",
+                        )}
+                  </p>
+                </>
+              )}
+
+              <h3 className="group-title">{t("Exit button")}</h3>
+              <div className="group">
+                {installerOnly ? (
+                  <>
+                    {row(
+                      "Exit button opens the gate",
+                      <input
+                        value={form.exitOpens ? t("Yes") : t("No")}
+                        readOnly
+                        tabIndex={-1}
+                      />,
+                    )}
+                    {row(
+                      "Wait between openings (ms)",
+                      <input value={form.exitWaitMs} readOnly tabIndex={-1} />,
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {sw("exitOpens", "Exit button opens the gate")}
+                    {row(
+                      "Wait between openings (ms)",
+                      <input
+                        {...num("exitWaitMs")}
+                        min="0"
+                        max="60000"
+                        step="100"
+                      />,
+                    )}
+                  </>
+                )}
+              </div>
+              <p className="group-foot">
+                {installerOnly
+                  ? t("Set by the installer.")
+                  : t("Default {ms} ms", { ms: form.exitWaitDefaultMs })}
+              </p>
+            </>
+          )}
+
+          {canAlarm && (
+            <>
+              <h3 className="group-title">
+                {t("Keypad alarm and quiet hours")}
+              </h3>
+              <div className="group">
+                {row(
+                  "Keypad alarm length (seconds)",
+                  <input {...num("keypadAlarmSec")} min="5" max="600" />,
+                )}
+                {sw("quietOn", "Only raise alarms between these times")}
+                {row(
+                  "From",
                   <input
-                    type="checkbox"
-                    className="switch"
-                    checked={a.on}
-                    aria-label={t("{name}: on", { name: t(name) })}
-                    onChange={(e) => setAlarm(i, "on", e.target.checked)}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-          <p className="group-foot">
-            {t("The speaker button also sounds the alarm on the keypad.")}
-          </p>
+                    type="time"
+                    required
+                    value={toTime(form.quietFrom)}
+                    onChange={(e) => set("quietFrom", fromTime(e.target.value))}
+                  />,
+                )}
+                {row(
+                  "To",
+                  <input
+                    type="time"
+                    required
+                    value={toTime(form.quietTo)}
+                    onChange={(e) => set("quietTo", fromTime(e.target.value))}
+                  />,
+                )}
+              </div>
+              <p className="group-foot">
+                {t(
+                  "Outside these times alarms only go to the history. Forced door, tamper and duress always raise an alarm.",
+                )}
+              </p>
+
+              <h3 className="group-title">{t("Alarms")}</h3>
+              <ul className="group" role="list">
+                {form.alarms.map((a, i) => {
+                  const [name, what, unit, range] = ALARMS[a.id] ?? [
+                    `Alarm ${a.id}`,
+                    "",
+                  ];
+                  return (
+                    <li key={a.id} className="set-row alarm-row">
+                      <span className="alarm-text">
+                        <span>{t(name)}</span>
+                        <span className="muted small">{t(what)}</span>
+                      </span>
+                      {range && (
+                        <span className="alarm-limit">
+                          <input
+                            type="number"
+                            required
+                            min={range[0]}
+                            max={range[1]}
+                            value={a.limit}
+                            aria-label={t("{name} limit", { name: t(name) })}
+                            onChange={(e) =>
+                              setAlarm(
+                                i,
+                                "limit",
+                                e.target.value === ""
+                                  ? ""
+                                  : Number(e.target.value),
+                              )
+                            }
+                          />
+                          {unit && <span className="muted small">{unit}</span>}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        className={`sound-btn${a.keypad ? " on" : ""}`}
+                        aria-pressed={a.keypad}
+                        aria-label={t("{name}: keypad sound", {
+                          name: t(name),
+                        })}
+                        title={t("Keypad sound")}
+                        onClick={() => setAlarm(i, "keypad", !a.keypad)}
+                      >
+                        <svg
+                          width="18"
+                          height="18"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.9"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M4 9v6h4l5 4V5L8 9H4z" />
+                          {a.keypad ? (
+                            <path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" />
+                          ) : (
+                            <path d="m17 9 5 6M22 9l-5 6" />
+                          )}
+                        </svg>
+                      </button>
+                      <input
+                        type="checkbox"
+                        className="switch"
+                        checked={a.on}
+                        aria-label={t("{name}: on", { name: t(name) })}
+                        onChange={(e) => setAlarm(i, "on", e.target.checked)}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="group-foot">
+                {t("The speaker button also sounds the alarm on the keypad.")}
+              </p>
+            </>
+          )}
         </>
       )}
 

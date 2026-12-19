@@ -12,6 +12,7 @@ import PinDialog from "./PinDialog";
 import CardDialog from "./CardDialog";
 import { useT } from "../../i18n";
 import { confirmAction } from "../../components/AskHost";
+import { scopeOf, canDo } from "./can";
 
 const credLabel = (c, t) =>
   t(
@@ -24,6 +25,7 @@ function Credential({ deviceId, c }) {
   const [remove, removeState] = useRemoveCredentialMutation();
   const t = useT();
   const label = credLabel(c, t);
+
   return (
     <span className={`cred${c.paused ? " cred-paused" : ""}`}>
       {label}
@@ -84,6 +86,9 @@ function ResidentCard({ device, r, onDialog }) {
   const args = { deviceId: device.id, residentId: r.id };
   const error = blockState.error || removeState.error;
   const t = useT();
+
+  const may = (perm) => scopeOf(device, perm) === "all";
+
   return (
     <article
       className={`card resident${r.blocked ? " resident-blocked" : ""}`}
@@ -98,6 +103,7 @@ function ResidentCard({ device, r, onDialog }) {
             <span className="pill pill-danger">{t("Blocked")}</span>
           )}
         </div>
+
         {r.credentials.length > 0 ? (
           <div className="creds">
             {r.credentials.map((c) => (
@@ -107,53 +113,68 @@ function ResidentCard({ device, r, onDialog }) {
         ) : (
           <span className="muted small">{t("No PIN or card yet")}</span>
         )}
+
         {error && (
           <p className="error small" role="alert">
             {t(errorMessage(error))}
           </p>
         )}
       </div>
+
       <div className="row-actions wrap">
-        <button
-          className="btn btn-sm btn-outline primary-text"
-          onClick={() => onDialog("pin", r)}
-        >
-          {t("+ PIN")}
-        </button>
-        <button
-          className="btn btn-sm btn-outline primary-text"
-          onClick={() => onDialog("card", r)}
-        >
-          {t("+ Card")}
-        </button>
-        <button
-          className="btn btn-sm btn-outline"
-          onClick={() => onDialog("edit", r)}
-        >
-          {t("Edit")}
-        </button>
-        <button
-          className="btn btn-sm btn-outline"
-          disabled={blockState.isLoading}
-          onClick={() => setBlocked({ ...args, blocked: !r.blocked })}
-        >
-          {r.blocked ? t("Unblock") : t("Block")}
-        </button>
-        <button
-          className="btn btn-sm btn-danger-outline"
-          disabled={removeState.isLoading}
-          onClick={async () =>
-            (await confirmAction(
-              t("Delete {name} (flat {flat}) and all their PINs and cards?", {
-                name: r.name,
-                flat: r.flat,
-              }),
-              { danger: true, confirmLabel: t("Delete") },
-            )) && remove(args)
-          }
-        >
-          {t("Delete")}
-        </button>
+        {canDo(device, "credentials") && (
+          <>
+            <button
+              className="btn btn-sm btn-outline primary-text"
+              onClick={() => onDialog("pin", r)}
+            >
+              {t("+ PIN")}
+            </button>
+            <button
+              className="btn btn-sm btn-outline primary-text"
+              onClick={() => onDialog("card", r)}
+            >
+              {t("+ Card")}
+            </button>
+          </>
+        )}
+
+        {may("editResidents") && (
+          <button
+            className="btn btn-sm btn-outline"
+            onClick={() => onDialog("edit", r)}
+          >
+            {t("Edit")}
+          </button>
+        )}
+
+        {may("blockResidents") && (
+          <button
+            className="btn btn-sm btn-outline"
+            disabled={blockState.isLoading}
+            onClick={() => setBlocked({ ...args, blocked: !r.blocked })}
+          >
+            {r.blocked ? t("Unblock") : t("Block")}
+          </button>
+        )}
+
+        {may("deleteResidents") && (
+          <button
+            className="btn btn-sm btn-danger-outline"
+            disabled={removeState.isLoading}
+            onClick={async () =>
+              (await confirmAction(
+                t("Delete {name} (flat {flat}) and all their PINs and cards?", {
+                  name: r.name,
+                  flat: r.flat,
+                }),
+                { danger: true, confirmLabel: t("Delete") },
+              )) && remove(args)
+            }
+          >
+            {t("Delete")}
+          </button>
+        )}
       </div>
     </article>
   );
@@ -165,6 +186,7 @@ export default function Residents({ device }) {
     isLoading,
     error,
   } = useGetResidentsQuery(device.id);
+
   const [q, setQ] = useState("");
   const [dialog, setDialog] = useState(null);
   const t = useT();
@@ -189,6 +211,7 @@ export default function Residents({ device }) {
         <h2 id="res-title" className="grow">
           {t("Residents")}
         </h2>
+
         <label className="search search-sm">
           <svg
             width="16"
@@ -211,25 +234,33 @@ export default function Residents({ device }) {
             onChange={(e) => setQ(e.target.value)}
           />
         </label>
-        <button
-          className="btn btn-sm btn-primary"
-          onClick={() => onDialog("add")}
-        >
-          {t("+ Add resident")}
-        </button>
+
+        {canDo(device, "addFamily", "inviteResidents") && (
+          <button
+            className="btn btn-sm btn-primary"
+            onClick={() => onDialog("add")}
+          >
+            {t("+ Add resident")}
+          </button>
+        )}
       </div>
+
       {isLoading && <p className="muted">{t("Loading…")}</p>}
+
       {error && (
         <p className="error" role="alert">
           {t(errorMessage(error))}
         </p>
       )}
+
       {!isLoading && !error && residents.length === 0 && (
         <p className="muted">{t("No residents yet.")}</p>
       )}
+
       {residents.length > 0 && shown.length === 0 && (
         <p className="muted">{t("No residents match.")}</p>
       )}
+
       {shown.map((r) => (
         <ResidentCard key={r.id} device={device} r={r} onDialog={onDialog} />
       ))}
@@ -240,12 +271,14 @@ export default function Residents({ device }) {
         resident={dialog?.kind === "edit" ? dialog.resident : null}
         onClose={close}
       />
+
       <PinDialog
         device={device}
         open={dialog?.kind === "pin"}
         resident={dialog?.resident}
         onClose={close}
       />
+
       <CardDialog
         device={device}
         open={dialog?.kind === "card"}

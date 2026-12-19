@@ -34,6 +34,7 @@ export const api = createApi({
     "Log",
     "DeviceSettings",
     "Members",
+    "Prefs",
   ],
   endpoints: () => ({}),
 });

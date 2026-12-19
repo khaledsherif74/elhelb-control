@@ -12,12 +12,18 @@ import {
   useGetAdminResidentsQuery,
   useGetAdminSettingsQuery,
   useSetGateKeyMutation,
+  useSetPersonMutation,
   useUpdateAdminSettingsMutation,
 } from "./adminApi";
 import { GateState, Loading, when } from "./AdminPages";
 
 const TABS = ["Details", "Residents", "History", "Installer settings"];
-const ROLE = { OWNER: "Building mgmt", MEMBER: "Resident" };
+const ROLE = {
+  OWNER: "Building mgmt",
+  MEMBER: "Resident",
+  INSTALLER: "Installer",
+  GUARD: "Guard",
+};
 
 export default function AdminGate() {
   const t = useT();
@@ -59,6 +65,52 @@ export default function AdminGate() {
         </>
       )}
     </>
+  );
+}
+
+function PersonRole({ g, p }) {
+  const t = useT();
+  const [setPerson] = useSetPersonMutation();
+  return (
+    <span className="row-actions">
+      {p.flat && (
+        <span className="muted small">
+          {t("Flat {flat}", { flat: p.flat })}
+        </span>
+      )}
+      <select
+        aria-label={t("Role of {name}", { name: p.name })}
+        value={p.role}
+        onChange={(e) =>
+          setPerson({ gateId: g.id, deviceId: p.id, role: e.target.value })
+        }
+      >
+        {Object.entries(ROLE).map(([v, l]) => (
+          <option key={v} value={v}>
+            {t(l)}
+          </option>
+        ))}
+      </select>
+      <button
+        type="button"
+        className="btn btn-sm btn-outline"
+        onClick={async () => {
+          const flat = await promptText(
+            t("Flat of {name} (type - to clear)", { name: p.name }),
+            p.flat ?? "",
+          );
+          if (flat == null) return;
+          const v = flat.trim();
+          setPerson({
+            gateId: g.id,
+            deviceId: p.id,
+            flat: v === "" || v === "-" ? null : v,
+          });
+        }}
+      >
+        {t("Flat")}
+      </button>
+    </span>
   );
 }
 
@@ -111,7 +163,7 @@ function Details({ g }) {
               <span>{p.name}</span>
               <span className="muted small">{p.email}</span>
             </span>
-            <span className="muted small">{t(ROLE[p.role])}</span>
+            <PersonRole g={g} p={p} />
           </li>
         ))}
         {!g.people.length && (

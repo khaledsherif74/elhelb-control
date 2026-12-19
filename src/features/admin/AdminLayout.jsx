@@ -8,6 +8,7 @@ const NAV = [
   ["/admin/gates", "Gates"],
   ["/admin/inventory", "Inventory"],
   ["/admin/users", "Users"],
+  ["/admin/roles", "Roles"],
   ["/admin/firmware", "Firmware"],
   ["/admin/audit", "Audit log"],
 ];

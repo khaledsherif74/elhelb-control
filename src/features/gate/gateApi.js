@@ -46,6 +46,13 @@ const gateApi = api.injectEndpoints({
       }),
       invalidatesTags: (_r, _e, deviceId) => [{ type: "Device", id: deviceId }],
     }),
+    restartDevice: b.mutation({
+      query: (deviceId) => ({
+        url: `${base(deviceId)}/restart`,
+        method: "POST",
+      }),
+      invalidatesTags: (_r, _e, deviceId) => [{ type: "Device", id: deviceId }],
+    }),
     switchToAppLogin: b.mutation({
       query: ({ deviceId, password }) => ({
         url: `${base(deviceId)}/app-login`,
@@ -76,10 +83,10 @@ const gateApi = api.injectEndpoints({
       ],
     }),
     updateMember: b.mutation({
-      query: ({ deviceId, memberId, role }) => ({
+      query: ({ deviceId, memberId, ...body }) => ({
         url: `${base(deviceId)}/members/${memberId}`,
         method: "PATCH",
-        body: { role },
+        body,
       }),
       invalidatesTags: (_r, _e, { deviceId }) => [
         { type: "Members", id: deviceId },
@@ -198,6 +205,9 @@ const gateApi = api.injectEndpoints({
       }),
       invalidatesTags: (_r, _e, a) => guests(a),
     }),
+    issuePass: b.mutation({
+      query: (deviceId) => ({ url: `${base(deviceId)}/pass`, method: "POST" }),
+    }),
   }),
 });
 
@@ -223,10 +233,12 @@ export const {
   useSetGuestPinStatusMutation,
   useDeleteGuestPinMutation,
   useTamperOkMutation,
+  useRestartDeviceMutation,
   useSwitchToAppLoginMutation,
   useLazyGetBackupQuery,
   useGetMembersQuery,
   useAddMemberMutation,
   useUpdateMemberMutation,
   useRemoveMemberMutation,
+  useIssuePassMutation,
 } = gateApi;

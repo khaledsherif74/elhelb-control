@@ -1,0 +1,259 @@
+import { describe, test, expect, vi } from "vitest";
+import { screen, within, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { mockFetch, renderApp, device } from "../test/utils";
+import { webcrypto } from "node:crypto";
+import { sign, openOverBluetooth, savedPass, savePass } from "./gate/bleOpen";
+
+vi.mock("socket.io-client", async () => ({
+  io: (await import("../test/socketMock")).ioMock,
+}));
+
+const me = {
+  name: "Khaled",
+  email: "k@test.local",
+  language: "EN",
+  theme: "SYSTEM",
+  openStyle: "TAP",
+};
+const rules = {
+  version: 28.1,
+  flatCallExample: "*14#",
+  pinLength: { min: 4, max: 12 },
+  duress: "reversedPin",
+  features: { cloudLink: true, ble: true },
+};
+const none = Object.fromEntries(
+  [
+    "activityLog",
+    "guestPins",
+    "editResidents",
+    "addFamily",
+    "credentials",
+    "inviteResidents",
+    "createRenter",
+    "extendRenter",
+    "handleAlarms",
+    "securitySettings",
+    "alarmSettings",
+    "lockSettings",
+    "restart",
+    "backup",
+  ].map((p) => [p, "none"]),
+);
+
+describe("roles in the app", () => {
+  test("a resident with own-flat rights sees Family, not History or People", async () => {
+    mockFetch({
+      "GET /api/me": me,
+      "GET /api/devices/1": device({
+        role: "MEMBER",
+        gateId: 3,
+        flat: "14",
+        rules,
+        can: {
+          ...none,
+          guestPins: "own",
+          addFamily: "own",
+          credentials: "own",
+        },
+      }),
+      "GET /api/devices/1/residents": {
+        residents: [
+          {
+            id: 2,
+            flat: "14",
+            name: "Omar",
+            phone: null,
+            blocked: false,
+            credentials: [],
+          },
+        ],
+      },
+      "GET /api/devices/1/guest-pins": [],
+    });
+    renderApp("/devices/1");
+    const tabs = await screen.findAllByRole("tab");
+    expect(tabs.map((t) => t.textContent)).toEqual(["Family & users"]);
+    const card = await screen.findByRole("article", { name: "Flat 14, Omar" });
+    expect(
+      within(card).getByRole("button", { name: "+ PIN" }),
+    ).toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: "Delete" })).toBeNull();
+    expect(within(card).queryByRole("button", { name: "Edit" })).toBeNull();
+  });
+
+  test("a guard sees History and nothing to manage", async () => {
+    mockFetch({
+      "GET /api/me": me,
+      "GET /api/devices/1": device({
+        role: "GUARD",
+        gateId: 3,
+        flat: null,
+        rules,
+        can: { ...none, activityLog: "all", handleAlarms: "all" },
+      }),
+      "GET /api/devices/1/log": [],
+    });
+    renderApp("/devices/1");
+    expect(
+      (await screen.findAllByRole("tab")).map((t) => t.textContent),
+    ).toEqual(["History"]);
+  });
+
+  test("a renter can't add people; a resident adds a renter for their own flat", async () => {
+    const user = userEvent.setup();
+    const posted = [];
+    mockFetch({
+      "GET /api/me": me,
+      "GET /api/devices/1": device({
+        role: "MEMBER",
+        gateId: 3,
+        flat: "14",
+        rules,
+        can: { ...none, createRenter: "own", extendRenter: "own" },
+      }),
+      "GET /api/devices/1/members": [
+        {
+          id: 1,
+          role: "MEMBER",
+          flat: "14",
+          endsAt: null,
+          name: "Khaled",
+          email: "k@test.local",
+          you: true,
+        },
+      ],
+      "POST /api/devices/1/members": async (req) => {
+        posted.push(await req.json());
+        return [201, { id: 2 }];
+      },
+    });
+    renderApp("/devices/1");
+    await user.click(await screen.findByRole("tab", { name: "People" }));
+    expect(screen.queryByRole("option", { name: "Resident" })).toBeNull();
+    await user.type(
+      await screen.findByLabelText("Their account email"),
+      "r@test.local",
+    );
+    await user.type(screen.getByLabelText("Ends on"), "2099-01-01");
+    await user.click(screen.getByRole("button", { name: "Add person" }));
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]).toMatchObject({
+      email: "r@test.local",
+      role: "MEMBER",
+      flat: "14",
+    });
+    expect(posted[0].endsAt).toMatch(/^2099-01-01/);
+  });
+
+  test("admin roles matrix saves a cell", async () => {
+    const user = userEvent.setup();
+    const sent = [];
+    const cells = Object.fromEntries(
+      ["openGate"].map((p) => [
+        p,
+        Object.fromEntries(
+          ["installer", "mgmt", "mgmtFlat", "resident", "renter", "guard"].map(
+            (r) => [r, { scope: "all", source: "default" }],
+          ),
+        ),
+      ]),
+    );
+    mockFetch({
+      "GET /api/me": { ...me, role: "ADMIN" },
+      "GET /api/notifications": { unreadCount: 0, items: [] },
+      "GET /api/admin/gates": [],
+      "GET /api/admin/permissions": {
+        roles: ["installer", "mgmt", "mgmtFlat", "resident", "renter", "guard"],
+        perms: ["openGate"],
+        gateId: 0,
+        cells,
+      },
+      "PUT /api/admin/permissions": async (req) => {
+        sent.push(await req.json());
+        return [204];
+      },
+    });
+    renderApp("/admin/roles");
+    const cell = await screen.findByLabelText("Open the gate: Resident");
+    await user.selectOptions(cell, "none");
+    await waitFor(() =>
+      expect(sent).toEqual([
+        { gateId: 0, role: "resident", perm: "openGate", scope: "none" },
+      ]),
+    );
+  });
+});
+
+describe("Bluetooth open", () => {
+  test("the signature matches HMAC-SHA256 over the request line", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const passKey = Buffer.from("k".repeat(32)).toString("base64url");
+    const { createHmac } = await import("node:crypto");
+    const expected = createHmac("sha256", Buffer.from("k".repeat(32)))
+      .update("POST\n/api/open\n1700000000")
+      .digest("base64url");
+    expect(await sign(passKey, 1700000000)).toBe(expected);
+  });
+
+  test("writes pass, time and signature, reads the result and disconnects", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    let written;
+    const listeners = {};
+    const result = {
+      addEventListener: (_e, fn) => (listeners.fn = fn),
+      startNotifications: async () => {},
+    };
+    const open = {
+      writeValueWithResponse: async (bytes) => {
+        written = new TextDecoder().decode(bytes);
+        setTimeout(
+          () =>
+            listeners.fn({ target: { value: new TextEncoder().encode("ok") } }),
+          0,
+        );
+      },
+    };
+    const service = {
+      getCharacteristic: async (uuid) =>
+        uuid.includes("0003") ? result : open,
+    };
+    const phone = {
+      gatt: {
+        connected: true,
+        connect: async () => ({ getPrimaryService: async () => service }),
+        disconnect: vi.fn(() => (phone.gatt.connected = false)),
+      },
+    };
+    vi.stubGlobal("navigator", {
+      bluetooth: { requestDevice: vi.fn(async () => phone) },
+    });
+    const passKey = Buffer.from("k".repeat(32)).toString("base64url");
+    const r = await openOverBluetooth({
+      pass: "aaa.bbb",
+      passKey,
+      gate: "gc-e465b8f46f78",
+    });
+    expect(r).toEqual({ ok: true });
+    expect(written.split("\n")).toHaveLength(3);
+    expect(written.startsWith("aaa.bbb\n")).toBe(true);
+    expect(phone.gatt.disconnect).toHaveBeenCalled();
+    expect(
+      navigator.bluetooth.requestDevice.mock.calls[0][0].filters[0].namePrefix,
+    ).toBe("Gate-f78");
+  });
+
+  test("a saved pass is reused until it is about to expire", () => {
+    const soon = {
+      pass: "p",
+      passKey: "k",
+      exp: Math.floor(Date.now() / 1000) + 60,
+    };
+    const later = { ...soon, exp: Math.floor(Date.now() / 1000) + 3600 };
+    savePass(9, soon);
+    expect(savedPass(9)).toBeNull();
+    savePass(9, later);
+    expect(savedPass(9)).toMatchObject({ pass: "p" });
+  });
+});

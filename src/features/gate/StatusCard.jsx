@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router";
 import { useOpenDeviceMutation } from "../devices/devicesApi";
 import { errorMessage } from "../../app/api";
@@ -5,13 +6,82 @@ import GateIcon from "../../components/GateIcon";
 import { STATUS, eventText } from "../devices/statusLook";
 import { useT } from "../../i18n";
 import OpenControl from "../../components/OpenControl";
-import { useTamperOkMutation } from "./gateApi";
+import { useTamperOkMutation, useIssuePassMutation } from "./gateApi";
 import { confirmAction } from "../../components/AskHost";
+import { canDo } from "./can";
+import {
+  bleSupported,
+  openOverBluetooth,
+  savedPass,
+  savePass,
+} from "./bleOpen";
+
+function BluetoothOpen({ device }) {
+  const t = useT();
+  const [issue] = useIssuePassMutation();
+  const [state, setState] = useState({ busy: false, text: "", bad: false });
+  if (!device.gateId || !device.rules?.features?.ble || !bleSupported())
+    return null;
+
+  const go = async () => {
+    setState({ busy: true, text: "", bad: false });
+    try {
+      let p = savedPass(device.id);
+      if (!p) {
+        try {
+          p = await issue(device.id).unwrap();
+          savePass(device.id, p);
+        } catch {
+          throw new Error("offline");
+        }
+      }
+      const r = await openOverBluetooth(p);
+      setState({
+        busy: false,
+        bad: !r.ok,
+        text: r.ok
+          ? t("Opened over Bluetooth")
+          : t("The gate said: {reason}", { reason: r.reason }),
+      });
+    } catch (err) {
+      const cancelled = err?.name === "NotFoundError";
+      setState({
+        busy: false,
+        bad: !cancelled,
+        text: cancelled
+          ? ""
+          : err.message === "offline"
+            ? t("Get online once to prepare Bluetooth for this gate.")
+            : t("Could not open over Bluetooth"),
+      });
+    }
+  };
+  return (
+    <>
+      <button
+        type="button"
+        className="btn btn-outline open-wide"
+        disabled={state.busy}
+        onClick={go}
+      >
+        {state.busy ? t("Connecting…") : t("Open over Bluetooth")}
+      </button>
+      {state.text && (
+        <span
+          className={state.bad ? "error small" : "ok-text"}
+          role={state.bad ? "alert" : "status"}
+        >
+          {state.text}
+        </span>
+      )}
+    </>
+  );
+}
 
 export function GateWarnings({ device }) {
   const t = useT();
   const [tamperOk, { isLoading, error }] = useTamperOkMutation();
-  const tampered = device.tamper?.active && device.role !== "MEMBER";
+  const tampered = device.tamper?.active && canDo(device, "handleAlarms");
   const clockOff = device.clock === "unknown" || device.clock === "estimated";
   if (!tampered && !device.installerDefault && !device.doorFault && !clockOff)
     return null;
@@ -90,6 +160,44 @@ const TITLE = {
   unknown: "Checking…",
 };
 
+const DOT = { on: "dot-on", wait: "dot-wait", off: "dot-off" };
+const STATE_TEXT = { on: "On", wait: "Checking…", off: "Off" };
+
+export function StatusIcons({ device }) {
+  const t = useT();
+  if (device.role === "MEMBER") return null;
+  const cloud = device.cloud
+    ? device.cloud.connected
+      ? "on"
+      : device.cloud.on
+        ? "wait"
+        : "off"
+    : null;
+  const ble = device.ble
+    ? device.ble.mode === "on"
+      ? "on"
+      : device.ble.mode === "trial"
+        ? "wait"
+        : "off"
+    : null;
+  const items = [
+    ["Cloud", cloud],
+    ["Bluetooth", ble],
+  ].filter(([, s]) => s);
+  if (!items.length) return null;
+  return (
+    <ul className="status-pills" role="list" aria-label={t("Connections")}>
+      {items.map(([name, s]) => (
+        <li key={name} className="pill">
+          <span className={`dot ${DOT[s]}`} aria-hidden="true" />
+          {t(name)}
+          <span className="sr-only"> {t(STATE_TEXT[s])}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function GateHeader({ device }) {
   const t = useT();
   return (
@@ -120,6 +228,7 @@ export function GateHeader({ device }) {
           .filter(Boolean)
           .join(" · ")}
       </span>
+      <StatusIcons device={device} />
     </div>
   );
 }
@@ -170,6 +279,7 @@ export default function StatusCard({ device }) {
           </button>
         }
       />
+      <BluetoothOpen device={device} />
     </div>
   );
 }

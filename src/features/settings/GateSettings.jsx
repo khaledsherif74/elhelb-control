@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useGetDevicesQuery } from "../devices/devicesApi";
 import { useGetDeviceQuery } from "../gate/gateApi";
+import { canDo } from "../gate/can";
 import KeypadSettings from "./KeypadSettings";
 import { useT } from "../../i18n";
 
@@ -9,7 +10,16 @@ const ALL = "all";
 export default function GateSettings() {
   const t = useT();
   const { data: all_ = [] } = useGetDevicesQuery();
-  const devices = all_.filter((d) => d.role !== "MEMBER");
+  const devices = all_.filter((d) =>
+    canDo(
+      d,
+      "securitySettings",
+      "alarmSettings",
+      "lockSettings",
+      "restart",
+      "backup",
+    ),
+  );
   const [picked, setPicked] = useState("");
   const all = picked === ALL;
   const sourceId = all

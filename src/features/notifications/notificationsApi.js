@@ -29,6 +29,14 @@ const notificationsApi = api.injectEndpoints({
       }),
       invalidatesTags: ["Notifications"],
     }),
+    getPrefs: b.query({
+      query: () => "/notifications/prefs",
+      providesTags: ["Prefs"],
+    }),
+    setPref: b.mutation({
+      query: (body) => ({ url: "/notifications/prefs", method: "PUT", body }),
+      invalidatesTags: ["Prefs"],
+    }),
   }),
 });
 
@@ -38,4 +46,6 @@ export const {
   useMarkAllReadMutation,
   useAckAlarmMutation,
   useAnswerCallMutation,
+  useGetPrefsQuery,
+  useSetPrefMutation,
 } = notificationsApi;

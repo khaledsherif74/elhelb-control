@@ -3,6 +3,7 @@ import { useSettings } from "./useSettings";
 import { errorMessage } from "../../app/api";
 import { useT } from "../../i18n";
 import BackLink from "../../components/BackLink";
+import NotificationPrefs from "./NotificationPrefs";
 import GateSettings from "./GateSettings";
 
 function Choices({ name, legend, value, options, onChange, variant }) {
@@ -126,6 +127,7 @@ export default function SettingsPage() {
           {t(errorMessage(error))}
         </p>
       )}
+      <NotificationPrefs />
       <GateSettings />
     </section>
   );
