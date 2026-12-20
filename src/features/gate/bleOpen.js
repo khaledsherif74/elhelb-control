@@ -65,11 +65,30 @@ export async function connectGate(prefix) {
   return { phone, server: await phone.gatt.connect() };
 }
 
+async function connectService(prefix, tries = 3) {
+  let lastErr;
+  for (let i = 1; i <= tries; i++) {
+    let phone;
+    try {
+      const c = await connectGate(prefix);
+      phone = c.phone;
+      return { phone, service: await c.server.getPrimaryService(SERVICE) };
+    } catch (err) {
+      lastErr = err;
+      if (phone?.gatt?.connected) phone.gatt.disconnect();
+      if (["NotFoundError", "SecurityError"].includes(err?.name)) throw err;
+      if (i < tries) await new Promise((r) => setTimeout(r, 800));
+    }
+  }
+  throw lastErr;
+}
+
 export async function openOverBluetooth(
   { pass, passKey, gate },
   timeoutMs = 10000,
 ) {
-  const { phone, server } = await connectGate(`Gate-${gate.slice(-6)}`);
+  const { phone, service } = await connectService(`Gate-${gate.slice(-6)}`);
+
   try {
     const service = await server.getPrimaryService(SERVICE);
 
