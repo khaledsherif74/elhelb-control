@@ -750,4 +750,5 @@ export default {
   "Could not open over Bluetooth": "تعذر الفتح بالبلوتوث",
   "Issued Bluetooth pass": "إصدار تصريح بلوتوث",
   "App users": "مستخدمو التطبيق",
+  "Open for over a minute": "مفتوح منذ أكثر من دقيقة",
 };

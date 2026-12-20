@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 export const STATUS = {
   closed: { label: "Closed", tone: "closed" },
   open: { label: "Open", tone: "open", openIcon: true },
@@ -5,6 +7,31 @@ export const STATUS = {
   offline: { label: "Offline", tone: "offline" },
   unknown: { label: "Checking…", tone: "offline" },
 };
+
+export const OPEN_LONG_MS = 60_000;
+export function lookOf(device, now = Date.now()) {
+  const look = STATUS[device.status] ?? STATUS.unknown;
+  const long =
+    device.status === "open" &&
+    device.openSince &&
+    now - Date.parse(device.openSince) >= OPEN_LONG_MS;
+  return long
+    ? { ...look, label: "Open for over a minute", tone: "long" }
+    : look;
+}
+
+export function useLook(device) {
+  const [, rerender] = useState(0);
+  const { status, openSince } = device;
+  useEffect(() => {
+    if (status !== "open" || !openSince) return;
+    const due = Date.parse(openSince) + OPEN_LONG_MS - Date.now();
+    if (due <= 0) return;
+    const timer = setTimeout(() => rerender((n) => n + 1), due + 50);
+    return () => clearTimeout(timer);
+  }, [status, openSince]);
+  return lookOf(device);
+}
 
 export const hhmm = (iso) =>
   new Date(iso).toLocaleTimeString([], {

@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { useOpenDeviceMutation } from "../devices/devicesApi";
 import { errorMessage } from "../../app/api";
 import DoorPicture from "../../components/DoorPicture";
-import { STATUS, eventText } from "../devices/statusLook";
+import { useLook, eventText } from "../devices/statusLook";
 import { useT } from "../../i18n";
 import OpenControl from "../../components/OpenControl";
 import { useTamperOkMutation, useIssuePassMutation } from "./gateApi";
@@ -245,7 +245,7 @@ export function GateHeader({ device }) {
 export default function StatusCard({ device }) {
   const [open, { isLoading, error }] = useOpenDeviceMutation();
   const offline = device.status === "offline";
-  const look = STATUS[device.status] ?? STATUS.unknown;
+  const look = useLook(device);
   const t = useT();
   return (
     <div className="status-card">

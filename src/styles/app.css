@@ -552,6 +552,10 @@ button {
   background: var(--open-bg);
   color: var(--open-fg);
 }
+.tone-long {
+  background: var(--long-bg);
+  color: var(--long-fg);
+}
 .tone-offline {
   background: var(--offline-bg);
   color: var(--offline-fg);
@@ -565,6 +569,9 @@ button {
 }
 .tone-text-open {
   color: var(--open-text);
+}
+.tone-text-long {
+  color: var(--long-text);
 }
 
 /* Dialog */
@@ -1938,4 +1945,5 @@ textarea {
 .tone-door-closed { color: var(--closed-fg); }
 .tone-door-unlocked { color: var(--unlocked-fg); }
 .tone-door-open { color: var(--open-fg); }
+.tone-door-long { color: var(--long-fg); }
 .tone-door-offline { color: var(--offline-fg); }

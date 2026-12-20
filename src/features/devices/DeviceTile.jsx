@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "react-router";
 import GateIcon from "../../components/GateIcon";
-import { STATUS, eventText } from "./statusLook";
+import { useLook, eventText } from "./statusLook";
 import { useOpenDeviceMutation } from "./devicesApi";
 import { errorMessage } from "../../app/api";
 import { useT } from "../../i18n";
@@ -10,7 +10,7 @@ export default function DeviceTile({ device }) {
   const [open, { isLoading, error, reset }] = useOpenDeviceMutation();
   const t = useT();
   const navigate = useNavigate();
-  const look = STATUS[device.status] ?? STATUS.unknown;
+  const look = useLook(device);
   const offline = device.status === "offline";
 
   return (
