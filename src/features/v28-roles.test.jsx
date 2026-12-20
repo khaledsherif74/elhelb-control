@@ -130,7 +130,7 @@ describe("roles in the app", () => {
       },
     });
     renderApp("/devices/1");
-    await user.click(await screen.findByRole("tab", { name: "People" }));
+    await user.click(await screen.findByRole("tab", { name: "Family & users" }));
     expect(screen.queryByRole("option", { name: "Resident" })).toBeNull();
     await user.type(
       await screen.findByLabelText("Their account email"),
@@ -245,7 +245,6 @@ describe("Bluetooth open", () => {
   });
 
   test("a failed connect is retried on the gate already picked: one chooser, one write", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout"] });
     vi.stubGlobal("crypto", webcrypto);
     let writes = 0;
     let fn;
@@ -270,17 +269,15 @@ describe("Bluetooth open", () => {
       },
     };
     vi.stubGlobal("navigator", { bluetooth: { requestDevice: vi.fn(async () => phone) } });
-    const done = openOverBluetooth({
+    const r = await openOverBluetooth({
       pass: "aaa.bbb",
       passKey: Buffer.from("k".repeat(32)).toString("base64url"),
       gate: "gc-e465b8f46f78",
     });
-    await vi.runAllTimersAsync();
-    expect(await done).toEqual({ ok: true });
+    expect(r).toEqual({ ok: true }); // the one retry waits 0.8 s
     expect(attempts).toBe(2);
     expect(navigator.bluetooth.requestDevice).toHaveBeenCalledTimes(1);
     expect(writes).toBe(1);
-    vi.useRealTimers();
   });
 
   test("a saved pass is reused until it is about to expire", () => {

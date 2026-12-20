@@ -93,7 +93,7 @@ describe("v27.2 roles and admin console", () => {
       },
     });
     renderApp("/devices/1");
-    await user.click(await screen.findByRole("tab", { name: "People" }));
+    await user.click(await screen.findByRole("tab", { name: "Family & users" }));
     expect(await screen.findByText("Khaled (you)")).toBeInTheDocument();
     await user.type(screen.getByLabelText("Their account email"), "o@test.local");
     await user.type(screen.getByLabelText("Flat"), "14"); // a resident needs a flat (v28)

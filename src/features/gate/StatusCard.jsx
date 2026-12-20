@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useOpenDeviceMutation } from "../devices/devicesApi";
 import { errorMessage } from "../../app/api";
-import GateIcon from "../../components/GateIcon";
+import DoorPicture from "../../components/DoorPicture";
 import { STATUS, eventText } from "../devices/statusLook";
 import { useT } from "../../i18n";
 import OpenControl from "../../components/OpenControl";
@@ -250,11 +250,11 @@ export default function StatusCard({ device }) {
   return (
     <div className="status-card">
       <div
-        className={`status-icon status-icon-lg tone-${look.tone}`}
+        className={`door-frame tone-door-${look.tone}`}
         role="img"
         aria-label={t(look.label)}
       >
-        <GateIcon open={look.openIcon} size={36} strokeWidth={1.7} />
+        <DoorPicture open={look.openIcon} size={112} />
       </div>
       <div className="status-card-text" aria-live="polite">
         <span className="status-title">

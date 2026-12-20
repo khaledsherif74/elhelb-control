@@ -749,4 +749,5 @@ export default {
     "اتصل بالإنترنت مرة واحدة لتجهيز البلوتوث لهذه البوابة.",
   "Could not open over Bluetooth": "تعذر الفتح بالبلوتوث",
   "Issued Bluetooth pass": "إصدار تصريح بلوتوث",
+  "App users": "مستخدمو التطبيق",
 };

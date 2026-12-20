@@ -103,7 +103,10 @@ export default function PeopleTab({ device }) {
       p.flat === device.flat);
 
   return (
-    <section className="stack" aria-label={t("People")}>
+    <section className="stack" aria-labelledby="app-users-title">
+      <div className="section-head">
+        <h2 id="app-users-title">{t("App users")}</h2>
+      </div>
       <ul className="group" role="list">
         {people.map((p) => (
           <li key={p.id} className="set-row">
@@ -180,7 +183,7 @@ export default function PeopleTab({ device }) {
       </ul>
       {kinds.length > 0 && (
         <form
-          className="stack"
+          className="card stack"
           onSubmit={submit}
           aria-label={t("Add a person")}
         >

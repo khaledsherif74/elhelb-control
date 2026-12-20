@@ -1929,3 +1929,13 @@ textarea {
   height: 30px;
   font-size: 13px;
 }
+
+/* Status card door (like the gate dashboard): colour from the status tone */
+.door-frame {
+  display: flex;
+  justify-content: center;
+}
+.tone-door-closed { color: var(--closed-fg); }
+.tone-door-unlocked { color: var(--unlocked-fg); }
+.tone-door-open { color: var(--open-fg); }
+.tone-door-offline { color: var(--offline-fg); }

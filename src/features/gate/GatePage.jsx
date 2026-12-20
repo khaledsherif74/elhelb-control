@@ -29,14 +29,15 @@ export default function GatePage() {
       </p>
     );
 
+  // App accounts (People) live in Family & users, above what is stored on the gate.
+  const appUsers =
+    !!device.gateId &&
+    canDo(device, "inviteResidents", "createRenter", "extendRenter");
   const TABS = [
     ...(canDo(device, "activityLog") ? ["History"] : []),
-    ...(canDo(device, "guestPins", "editResidents", "addFamily", "credentials")
+    ...(appUsers ||
+    canDo(device, "guestPins", "editResidents", "addFamily", "credentials")
       ? ["Family & users"]
-      : []),
-    ...(device.gateId &&
-    canDo(device, "inviteResidents", "createRenter", "extendRenter")
-      ? ["People"]
       : []),
   ];
   const active = TABS.includes(tab) ? tab : TABS[0];
@@ -84,6 +85,7 @@ export default function GatePage() {
           >
             {active === "Family & users" && (
               <>
+                {appUsers && <PeopleTab device={device} />}
                 {canDo(device, "guestPins") && <GuestPins device={device} />}
                 {canDo(device, "editResidents", "addFamily", "credentials") && (
                   <Residents device={device} />
@@ -91,7 +93,6 @@ export default function GatePage() {
               </>
             )}
             {active === "History" && <HistoryTab device={device} />}
-            {active === "People" && <PeopleTab device={device} />}
           </div>
         </div>
       </div>
