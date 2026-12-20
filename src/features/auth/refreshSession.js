@@ -1,4 +1,5 @@
 import { tokenReceived, loggedOut, serverUnreachable } from "./authSlice";
+import { clearPasses } from "../gate/bleOpen";
 
 let pending = null;
 
@@ -11,6 +12,7 @@ export function refreshSession(dispatch) {
   )
     .then(async (res) => {
       if (res.status === 401) {
+        clearPasses();
         dispatch(loggedOut());
         return false;
       }

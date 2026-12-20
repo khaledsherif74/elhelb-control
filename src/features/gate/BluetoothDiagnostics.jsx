@@ -6,8 +6,17 @@ import {
   sendRaw,
   withGate,
 } from "./bleDiag";
+import { useGetMeQuery } from "../auth/authApi";
+import NotFound from "../../pages/NotFound";
 
+// Shows the saved pass key in clear: our admins only (Bluetooth testing).
 export default function BluetoothDiagnostics() {
+  const { data: me, isLoading } = useGetMeQuery();
+  if (isLoading) return null;
+  return me?.role === "ADMIN" ? <Diagnostics /> : <NotFound />;
+}
+
+function Diagnostics() {
   const saved = savedPasses();
   const [gate, setGate] = useState(saved[0]?.gate ?? "");
   const [pass, setPass] = useState(saved[0]?.pass ?? "");

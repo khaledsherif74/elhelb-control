@@ -96,8 +96,9 @@ describe("v27.2 roles and admin console", () => {
     await user.click(await screen.findByRole("tab", { name: "People" }));
     expect(await screen.findByText("Khaled (you)")).toBeInTheDocument();
     await user.type(screen.getByLabelText("Their account email"), "o@test.local");
+    await user.type(screen.getByLabelText("Flat"), "14"); // a resident needs a flat (v28)
     await user.click(screen.getByRole("button", { name: "Add person" }));
-    await vi.waitFor(() => expect(posted).toEqual([{ email: "o@test.local", role: "MEMBER" }]));
+    await vi.waitFor(() => expect(posted).toEqual([{ email: "o@test.local", role: "MEMBER", flat: "14" }]));
   });
 
   test("the admin console is for admins only", async () => {

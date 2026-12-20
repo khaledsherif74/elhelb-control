@@ -241,7 +241,46 @@ describe("Bluetooth open", () => {
     expect(phone.gatt.disconnect).toHaveBeenCalled();
     expect(
       navigator.bluetooth.requestDevice.mock.calls[0][0].filters[0].namePrefix,
-    ).toBe("Gate-f78");
+    ).toBe("Gate-f46f78"); // the firmware advertises Gate-<last 6 of the id>
+  });
+
+  test("a failed connect is retried on the gate already picked: one chooser, one write", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    vi.stubGlobal("crypto", webcrypto);
+    let writes = 0;
+    let fn;
+    const result = { addEventListener: (_e, f) => (fn = f), startNotifications: async () => {} };
+    const open = {
+      writeValueWithResponse: async () => {
+        writes++;
+        setTimeout(() => fn({ target: { value: new TextEncoder().encode("ok") } }), 0);
+      },
+    };
+    const service = { getCharacteristic: async (uuid) => (uuid.includes("0003") ? result : open) };
+    let attempts = 0;
+    const phone = {
+      gatt: {
+        connected: false,
+        connect: async () => {
+          if (++attempts === 1) throw new DOMException("Connection attempt failed.", "NetworkError");
+          phone.gatt.connected = true;
+          return { getPrimaryService: async () => service };
+        },
+        disconnect: () => (phone.gatt.connected = false),
+      },
+    };
+    vi.stubGlobal("navigator", { bluetooth: { requestDevice: vi.fn(async () => phone) } });
+    const done = openOverBluetooth({
+      pass: "aaa.bbb",
+      passKey: Buffer.from("k".repeat(32)).toString("base64url"),
+      gate: "gc-e465b8f46f78",
+    });
+    await vi.runAllTimersAsync();
+    expect(await done).toEqual({ ok: true });
+    expect(attempts).toBe(2);
+    expect(navigator.bluetooth.requestDevice).toHaveBeenCalledTimes(1);
+    expect(writes).toBe(1);
+    vi.useRealTimers();
   });
 
   test("a saved pass is reused until it is about to expire", () => {

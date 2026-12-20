@@ -712,7 +712,7 @@ export default {
   "Building mgmt with a flat": "إدارة المبنى مع شقة",
   "The defaults apply to every gate. A change for one gate overrides them there. PIN digits are only shown to Dev for now.":
     "الإعدادات الافتراضية تسري على كل البوابات، وأي تغيير لبوابة معينة يتغلب عليها هناك. أرقام الـ PIN تظهر للمطوّر (Dev) فقط حاليًا.",
-  "Flat of {name} (empty for none)": "شقة {name} (اتركها فارغة بدون شقة)",
+  "Flat of {name} (type - to clear)": "شقة {name} (اكتب - للمسح)",
   "Open the gate": "فتح البوابة",
   "See gate status": "رؤية حالة البوابة",
   "Activity log": "سجل النشاط",

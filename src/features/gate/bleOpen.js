@@ -41,6 +41,15 @@ export function savedPass(deviceId) {
     return null;
   }
 }
+// Passes belong to the signed-in user: the next person on this browser must not open as them.
+export function clearPasses() {
+  try {
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith("gate-pass:")) localStorage.removeItem(key);
+  } catch {
+    /* storage blocked: nothing was saved */
+  }
+}
 export const savePass = (deviceId, p) => {
   try {
     localStorage.setItem(slot(deviceId), JSON.stringify(p));
@@ -49,35 +58,49 @@ export const savePass = (deviceId, p) => {
   }
 };
 
-export async function connectGate(prefix) {
+export async function connectGate(prefix, { allowChooser = true } = {}) {
   const known = (await navigator.bluetooth.getDevices?.()) ?? [];
   const remembered = known.find((d) => d.name?.startsWith(prefix));
   if (remembered) {
     try {
       return { phone: remembered, server: await remembered.gatt.connect() };
-    } catch {
+    } catch (err) {
+      if (!allowChooser) throw err;
       /* not in range or not advertising: fall through to the chooser */
     }
   }
+  if (!allowChooser) throw new Error("NetworkError: gate not reachable");
   const phone = await navigator.bluetooth.requestDevice({
     filters: [{ services: [SERVICE], namePrefix: prefix }],
   });
-  return { phone, server: await phone.gatt.connect() };
+  try {
+    return { phone, server: await phone.gatt.connect() };
+  } catch (err) {
+    err.phone = phone; // lets a retry connect again without the chooser
+    throw err;
+  }
 }
 
-async function connectService(prefix, tries = 3) {
+async function connectService(prefix, tries = 4) {
   let lastErr;
+  let picked; // the gate found on the first try: Android Chrome remembers none, so retries reuse it
   for (let i = 1; i <= tries; i++) {
     let phone;
+    let stage = "connect";
     try {
-      const c = await connectGate(prefix);
-      phone = c.phone;
+      const c = picked
+        ? { phone: picked, server: await picked.gatt.connect() }
+        : await connectGate(prefix, { allowChooser: i === 1 });
+      phone = picked = c.phone;
+      stage = "service";
       return { phone, service: await c.server.getPrimaryService(SERVICE) };
     } catch (err) {
+      err.stage = stage;
+      picked ??= err.phone;
       lastErr = err;
       if (phone?.gatt?.connected) phone.gatt.disconnect();
       if (["NotFoundError", "SecurityError"].includes(err?.name)) throw err;
-      if (i < tries) await new Promise((r) => setTimeout(r, 800));
+      if (i < tries) await new Promise((r) => setTimeout(r, 800 * i));
     }
   }
   throw lastErr;

@@ -1,5 +1,6 @@
 import { api } from "../../app/api";
 import { tokenReceived, loggedOut } from "./authSlice";
+import { clearPasses } from "../gate/bleOpen";
 
 const storeToken = async (_arg, { dispatch, queryFulfilled }) => {
   try {
@@ -24,6 +25,7 @@ const authApi = api.injectEndpoints({
       query: () => ({ url: "/auth/logout", method: "POST" }),
       async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
         await queryFulfilled.catch(() => {});
+        clearPasses();
         dispatch(loggedOut());
         dispatch(api.util.resetApiState());
       },
@@ -49,6 +51,7 @@ const authApi = api.injectEndpoints({
       query: (body) => ({ url: "/me", method: "DELETE", body }),
       async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
         await queryFulfilled;
+        clearPasses();
         dispatch(loggedOut());
         dispatch(api.util.resetApiState());
       },

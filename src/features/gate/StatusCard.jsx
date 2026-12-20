@@ -19,12 +19,22 @@ import {
 function BluetoothOpen({ device }) {
   const t = useT();
   const [issue] = useIssuePassMutation();
-  const [state, setState] = useState({ busy: false, text: "", bad: false });
+  const [state, setState] = useState({
+    busy: false,
+    cool: false,
+    text: "",
+    bad: false,
+  });
   if (!device.gateId || !device.rules?.features?.ble || !bleSupported())
     return null;
 
+  const finish = (next) => {
+    setState({ ...next, busy: false, cool: true });
+    setTimeout(() => setState((s) => ({ ...s, cool: false })), 4000);
+  };
+
   const go = async () => {
-    setState({ busy: true, text: "", bad: false });
+    setState({ busy: true, cool: false, text: "", bad: false });
     try {
       let p = savedPass(device.id);
       if (!p) {
@@ -36,8 +46,7 @@ function BluetoothOpen({ device }) {
         }
       }
       const r = await openOverBluetooth(p);
-      setState({
-        busy: false,
+      finish({
         bad: !r.ok,
         text: r.ok
           ? t("Opened over Bluetooth")
@@ -45,8 +54,7 @@ function BluetoothOpen({ device }) {
       });
     } catch (err) {
       const cancelled = err?.name === "NotFoundError";
-      setState({
-        busy: false,
+      finish({
         bad: !cancelled,
         text: cancelled
           ? ""
@@ -56,12 +64,13 @@ function BluetoothOpen({ device }) {
       });
     }
   };
+
   return (
     <>
       <button
         type="button"
         className="btn btn-outline open-wide"
-        disabled={state.busy}
+        disabled={state.busy || state.cool}
         onClick={go}
       >
         {state.busy ? t("Connecting…") : t("Open over Bluetooth")}
