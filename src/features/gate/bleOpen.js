@@ -90,8 +90,6 @@ export async function openOverBluetooth(
   const { phone, service } = await connectService(`Gate-${gate.slice(-6)}`);
 
   try {
-    const service = await server.getPrimaryService(SERVICE);
-
     let time = Math.floor(Date.now() / 1000);
     try {
       const raw = await (await service.getCharacteristic(INFO)).readValue();
