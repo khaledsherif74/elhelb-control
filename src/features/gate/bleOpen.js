@@ -1,6 +1,7 @@
-const SERVICE = "6b8f0001-3c2e-4f6a-9d1b-6a1e5c2a7f10";
-const OPEN = "6b8f0002-3c2e-4f6a-9d1b-6a1e5c2a7f10";
-const RESULT = "6b8f0003-3c2e-4f6a-9d1b-6a1e5c2a7f10";
+export const SERVICE = "6b8f0001-3c2e-4f6a-9d1b-6a1e5c2a7f10";
+export const OPEN = "6b8f0002-3c2e-4f6a-9d1b-6a1e5c2a7f10";
+export const RESULT = "6b8f0003-3c2e-4f6a-9d1b-6a1e5c2a7f10";
+export const INFO = "6b8f0004-3c2e-4f6a-9d1b-6a1e5c2a7f10";
 
 export const bleSupported = () =>
   typeof navigator !== "undefined" && !!navigator.bluetooth;
@@ -31,7 +32,6 @@ export async function sign(passKey, time) {
   return toB64u(new Uint8Array(mac));
 }
 
-// Pass kept on this phone so it works without internet until it expires.
 const slot = (deviceId) => `gate-pass:${deviceId}`;
 export function savedPass(deviceId) {
   try {
@@ -49,9 +49,7 @@ export const savePass = (deviceId, p) => {
   }
 };
 
-const INFO = "6b8f0004-3c2e-4f6a-9d1b-6a1e5c2a7f10";
-
-async function connectGate(prefix) {
+export async function connectGate(prefix) {
   const known = (await navigator.bluetooth.getDevices?.()) ?? [];
   const remembered = known.find((d) => d.name?.startsWith(prefix));
   if (remembered) {
@@ -75,7 +73,6 @@ export async function openOverBluetooth(
   try {
     const service = await server.getPrimaryService(SERVICE);
 
-    // Sign with the gate's own clock (INFO "t"), so a wrong phone clock doesn't matter.
     let time = Math.floor(Date.now() / 1000);
     try {
       const raw = await (await service.getCharacteristic(INFO)).readValue();
@@ -86,7 +83,6 @@ export async function openOverBluetooth(
     }
     const signature = await sign(passKey, time);
 
-    // Listen for the answer BEFORE writing.
     const result = await service.getCharacteristic(RESULT);
     const answer = new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("timeout")), timeoutMs);

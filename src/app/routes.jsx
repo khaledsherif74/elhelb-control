@@ -10,6 +10,8 @@ import AccountPage from "../features/account/AccountPage";
 import NotFound from "../pages/NotFound";
 import AdminLayout from "../features/admin/AdminLayout";
 import AdminGate from "../features/admin/AdminGate";
+import BluetoothDiagnostics from "../features/gate/BluetoothDiagnostics";
+
 import {
   AdminAudit,
   AdminFirmware,
@@ -50,6 +52,10 @@ export const routes = [
                   { path: "audit", element: <AdminAudit /> },
                   { path: "roles", element: <AdminRoles /> },
                 ],
+              },
+              {
+                path: "diagnostics/bluetooth",
+                element: <BluetoothDiagnostics />,
               },
               { path: "*", element: <NotFound /> },
             ],
