@@ -6,15 +6,28 @@ export async function withGate(gateUid, fn) {
   const t0 = now();
   const marks = [];
   const mark = (label) => marks.push(`${label} ${now() - t0} ms`);
-  const { phone, server } = await connectGate(`Gate-${gateUid.slice(-6)}`);
-  mark("connected");
-  try {
-    const service = await server.getPrimaryService(SERVICE);
-    mark("service");
-    return { value: await fn(service, mark), marks };
-  } finally {
-    if (phone.gatt?.connected) phone.gatt.disconnect();
+  let lastErr;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const { phone, server } = await connectGate(`Gate-${gateUid.slice(-6)}`);
+    mark(attempt > 1 ? `connected (try ${attempt})` : "connected");
+    let service;
+    try {
+      service = await server.getPrimaryService(SERVICE);
+      mark("service");
+    } catch (err) {
+      lastErr = err;
+      mark(`try ${attempt} failed: ${err.name}`);
+      if (phone.gatt?.connected) phone.gatt.disconnect();
+      await new Promise((r) => setTimeout(r, 800));
+      continue;
+    }
+    try {
+      return { value: await fn(service, mark), marks };
+    } finally {
+      if (phone.gatt?.connected) phone.gatt.disconnect();
+    }
   }
+  throw lastErr;
 }
 
 export async function readInfo(service) {
