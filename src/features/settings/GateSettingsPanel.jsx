@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useGetDevicesQuery } from "../devices/devicesApi";
-import { useGetDeviceQuery } from "../gate/gateApi";
+import { useGetDeviceQuery, useGetDeviceSystemQuery } from "../gate/gateApi";
 import KeypadSettings from "./KeypadSettings";
 import SystemSection from "./SystemSections";
 import { BluButtons, Health, KeypadTools } from "./SystemExtras";
@@ -34,7 +34,8 @@ export const hasGateSettings = (device) =>
     "backup",
   );
 
-export function sectionsFor(device, group, extra = {}) {
+// system: the gate's GET system reply, once loaded. A part the gate refused for this login is null: no section.
+export function sectionsFor(device, group, extra = {}, system) {
   const all = (p) => scopeOf(device, p) === "all";
   const sys = !!device.rules?.features?.network;
   const can = {
@@ -63,8 +64,15 @@ export function sectionsFor(device, group, extra = {}) {
             "keypad",
             "device",
           ];
-  return keys.filter((k) => can[k]);
+  return keys.filter(
+    (k) => can[k] && !(SYSTEM.includes(k) && system && !system[k]),
+  );
 }
+
+const useSystem = (device) =>
+  useGetDeviceSystemQuery(device?.id, {
+    skip: !device?.online || !device?.rules?.features?.network,
+  }).data;
 
 export default function GateSettingsPanel({
   device,
@@ -72,7 +80,7 @@ export default function GateSettingsPanel({
   extra = {},
 }) {
   const t = useT();
-  const keys = sectionsFor(device, group, extra);
+  const keys = sectionsFor(device, group, extra, useSystem(device));
   const [picked, setPicked] = useState(null);
   const section = keys.includes(picked) ? picked : keys[0];
   if (!section) return null;
@@ -135,13 +143,14 @@ function SectionBlock({ device, section }) {
 function GateSections({ id }) {
   const t = useT();
   const { data: device } = useGetDeviceQuery(id);
+  const system = useSystem(device);
   if (!device || !hasGateSettings(device)) return null;
   const installer = installerHere(device)
     ? sectionsFor(device, "installer")
     : [];
   return (
     <>
-      {sectionsFor(device, "settings").map((k) => (
+      {sectionsFor(device, "settings", {}, system).map((k) => (
         <SectionBlock key={k} device={device} section={k} />
       ))}
       {installer.length > 0 && (

@@ -170,6 +170,26 @@ describe("v28", () => {
     await waitFor(() => expect(posted).toEqual([{ on: true }]));
   });
 
+  test("v29: a part the gate won't show this login has no section, and no error", async () => {
+    mockFetch({
+      "GET /api/me": me,
+      "GET /api/devices": [device()],
+      "GET /api/devices/1": device({
+        firmware: "29",
+        rules: { ...rules28, version: 29, features: { ...rules28.features, network: true } },
+      }),
+      "GET /api/devices/1/settings": keypad,
+      "GET /api/devices/1/log": [],
+      "GET /api/devices/1/system": { network: null, bluetooth: null, health: null, time: { now: "2026-12-21T12:31:00.000Z", clock: "synced", tz: "EET-2EEST", utcOffsetMin: 120, dst: false } },
+    });
+    renderApp("/settings");
+    expect(await screen.findByRole("region", { name: "Time" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Network" })).toBeNull());
+    expect(screen.queryByRole("region", { name: "Bluetooth" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Alarms & sounds" })).toBeInTheDocument();
+    expect(screen.queryByText("Your access to this gate doesn't allow this")).toBeNull();
+  });
+
   test("v29: hotspot password, BLU block, and an installer's keypad tools", async () => {
     const user = userEvent.setup();
     const sent = [];
