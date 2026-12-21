@@ -35,6 +35,7 @@ function BluetoothOpen({ device }) {
 
   const go = async () => {
     setState({ busy: true, cool: false, text: "", bad: false });
+    const started = Date.now();
     try {
       let p = savedPass(device.id);
       if (!p) {
@@ -54,9 +55,13 @@ function BluetoothOpen({ device }) {
       });
     } catch (err) {
       const cancelled = err?.name === "NotFoundError";
+      // A person needs more than a second to close the list; faster means the browser never showed it.
+      const noChooser = cancelled && Date.now() - started < 1000;
       finish({
-        bad: !cancelled,
-        text: cancelled
+        bad: !cancelled || noChooser,
+        text: noChooser
+          ? t("This browser can't show nearby gates. Use Chrome or Edge.")
+          : cancelled
           ? ""
           : err.message === "offline"
             ? t("Get online once to prepare Bluetooth for this gate.")

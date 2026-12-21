@@ -2545,3 +2545,26 @@ textarea {
   width: auto;
   max-width: none;
 }
+
+/* Notifications: Mark all read stays at the end of the title row, also on phones */
+.page-head > .mark-all {
+  width: auto;
+  margin-inline-start: auto;
+}
+@media (max-width: 640px) {
+  /* Admin overview: three numbers a row on phones */
+  .stat-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .stat {
+    padding: 12px;
+  }
+  .stat-n {
+    font-size: 22px;
+  }
+  .stat .muted {
+    font-size: 12px;
+    line-height: 1.3;
+  }
+}

@@ -166,7 +166,7 @@ export default function NotificationsPage() {
           <h1>{t("Notifications")}</h1>
         </div>
         <button
-          className="btn btn-outline mark-all"
+          className="btn btn-outline btn-sm mark-all"
           disabled={!data?.unreadCount || markAllState.isLoading}
           onClick={() => markAll()}
         >

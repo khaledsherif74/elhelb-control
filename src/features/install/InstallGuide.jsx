@@ -60,10 +60,10 @@ const saved = (id) => {
   }
 };
 
-// Only Yes / No answers get green / red; other choices (lock type) stay neutral.
+// Pass / fail answers get green / red; choices (lock type, the key question) stay neutral.
 const TONE = { Yes: "opt-yes", No: "opt-no" };
 
-function YesNo({ label, value, onChange, options }) {
+function YesNo({ label, value, onChange, options, neutral }) {
   const t = useT();
   const opts = options ?? [
     [true, "Yes"],
@@ -74,7 +74,7 @@ function YesNo({ label, value, onChange, options }) {
       <legend>{t(label)}</legend>
       <div className="segmented" style={{ "--n": opts.length }}>
         {opts.map(([v, l]) => (
-          <label key={String(v)} className={`segmented-item ${TONE[l] ?? ""}`}>
+          <label key={String(v)} className={`segmented-item ${neutral ? "" : (TONE[l] ?? "")}`}>
             <input
               type="radio"
               checked={value === v}
@@ -490,6 +490,7 @@ function DoorStep({ device, checks, check }) {
       )}
       <YesNo
         label="Will anyone open this door with a key?"
+        neutral
         value={checks.keyAnswer}
         onChange={async (v) => {
           check("keyAnswer", v);
