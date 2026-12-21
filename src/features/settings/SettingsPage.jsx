@@ -4,9 +4,9 @@ import { errorMessage } from "../../app/api";
 import { useT } from "../../i18n";
 import BackLink from "../../components/BackLink";
 import NotificationPrefs from "./NotificationPrefs";
-import GateSettings from "./GateSettings";
+import { GateSettingsMenu } from "./GateSettingsPanel";
 
-function Choices({ name, legend, value, options, onChange, variant }) {
+export function Choices({ name, legend, value, options, onChange, variant }) {
   const t = useT();
   return (
     <fieldset className="settings-section fieldset">
@@ -73,6 +73,7 @@ export default function SettingsPage() {
   const settings = useSettings();
   const [update, { error }] = useUpdateMeMutation();
   return (
+    <>
     <section className="stack-lg narrow-page">
       <div className="sub-head">
         <BackLink to="/account" />
@@ -128,7 +129,8 @@ export default function SettingsPage() {
         </p>
       )}
       <NotificationPrefs />
-      <GateSettings />
     </section>
+    <GateSettingsMenu />
+    </>
   );
 }

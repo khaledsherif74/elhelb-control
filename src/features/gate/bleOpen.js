@@ -41,7 +41,6 @@ export function savedPass(deviceId) {
     return null;
   }
 }
-// Passes belong to the signed-in user: the next person on this browser must not open as them.
 export function clearPasses() {
   try {
     for (const key of Object.keys(localStorage))
@@ -58,32 +57,59 @@ export const savePass = (deviceId, p) => {
   }
 };
 
+const wait = (ms) => new Promise((r) => setTimeout(() => r(false), ms));
+
+async function heardLately(device, ms) {
+  if (!device.watchAdvertisements) return true;
+  const stop = new AbortController();
+  try {
+    const heard = new Promise((r) =>
+      device.addEventListener("advertisementreceived", () => r(true), {
+        once: true,
+      }),
+    );
+    await device.watchAdvertisements({ signal: stop.signal });
+    return await Promise.race([heard, wait(ms)]);
+  } catch {
+    return true;
+  } finally {
+    stop.abort();
+  }
+}
+
 export async function connectGate(prefix, { allowChooser = true } = {}) {
   const known = (await navigator.bluetooth.getDevices?.()) ?? [];
   const remembered = known.find((d) => d.name?.startsWith(prefix));
-  if (remembered) {
+  if (remembered && (await heardLately(remembered, 2000))) {
     try {
-      return { phone: remembered, server: await remembered.gatt.connect() };
+      const server = await Promise.race([
+        remembered.gatt.connect(),
+        wait(2500).then(() => {
+          throw new Error("NetworkError: gate not reachable");
+        }),
+      ]);
+      return { phone: remembered, server };
     } catch (err) {
+      remembered.gatt.disconnect();
       if (!allowChooser) throw err;
-      /* not in range or not advertising: fall through to the chooser */
     }
   }
   if (!allowChooser) throw new Error("NetworkError: gate not reachable");
   const phone = await navigator.bluetooth.requestDevice({
-    filters: [{ services: [SERVICE], namePrefix: prefix }],
+    filters: [{ namePrefix: prefix }],
+    optionalServices: [SERVICE],
   });
   try {
     return { phone, server: await phone.gatt.connect() };
   } catch (err) {
-    err.phone = phone; // lets a retry connect again without the chooser
+    err.phone = phone;
     throw err;
   }
 }
 
 async function connectService(prefix, tries = 4) {
   let lastErr;
-  let picked; // the gate found on the first try: Android Chrome remembers none, so retries reuse it
+  let picked;
   for (let i = 1; i <= tries; i++) {
     let phone;
     let stage = "connect";

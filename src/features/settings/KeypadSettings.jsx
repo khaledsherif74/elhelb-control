@@ -8,7 +8,10 @@ import {
   useRestartDeviceMutation,
 } from "../gate/gateApi";
 import { scopeOf, canDo } from "../gate/can";
-import { useGetLocationsQuery } from "../devices/devicesApi";
+import {
+  useGetDevicesQuery,
+  useGetLocationsQuery,
+} from "../devices/devicesApi";
 import { errorMessage } from "../../app/api";
 import { useT } from "../../i18n";
 import { confirmAction, promptText } from "../../components/AskHost";
@@ -96,7 +99,25 @@ function AppLoginRow({ device }) {
   );
 }
 
-function CloudRows({ device }) {
+function CloudStatus({ device }) {
+  const t = useT();
+  return (
+    <div className="group">
+      <div className="set-row">
+        <span>{t("Status")}</span>
+        <span className={device.linked ? "ok-text" : "muted"}>
+          {device.linked ? t("Connected") : t("Not connected")}
+        </span>
+      </div>
+      <div className="set-row">
+        <span>{t("Account")}</span>
+        <span className="muted">{t("Added to an account")}</span>
+      </div>
+    </div>
+  );
+}
+
+function BackupRow({ device }) {
   const t = useT();
   const [load, { isFetching, error }] = useLazyGetBackupQuery();
   if (!device.gateId) return null;
@@ -118,12 +139,6 @@ function CloudRows({ device }) {
   };
   return (
     <>
-      <div className="set-row">
-        <span>{t("Cloud link")}</span>
-        <span className="muted">
-          {device.linked ? t("Connected") : t("Not connected")}
-        </span>
-      </div>
       {canBackup && (
         <div className="set-row">
           <span>{t("Backup")}</span>
@@ -197,9 +212,34 @@ const fromTime = (v) => {
   return h * 60 + m;
 };
 
-export function changesBetween(base, form) {
+const SECTION_KEYS = {
+  keypad: [
+    "lockAfter",
+    "lockFirstMin",
+    "lockMaxMin",
+    "minPin",
+    "duressReverse",
+  ],
+  lock: [
+    "keyUse",
+    "exitMinMs",
+    "exitPulseMs",
+    "exitOpens",
+    "exitWaitMs",
+    "pulseMs",
+    "doorSensor",
+    "latchOn",
+    "latchS",
+  ],
+  alarms: ["keypadAlarmSec", "quietOn", "quietFrom", "quietTo", "alarms"],
+};
+const keysOf = (section) => SECTION_KEYS[section] ?? [...KEYS, "alarms"];
+
+export function changesBetween(base, form, keys = [...KEYS, "alarms"]) {
   const out = {};
-  for (const k of KEYS) if (form[k] !== base[k]) out[k] = form[k];
+  for (const k of KEYS)
+    if (keys.includes(k) && form[k] !== base[k]) out[k] = form[k];
+  if (!keys.includes("alarms")) return out;
   const alarms = form.alarms
     .map((a, i) => {
       const c = Object.fromEntries(
@@ -214,9 +254,32 @@ export function changesBetween(base, form) {
   return out;
 }
 
-export default function KeypadSettings({ device, targets }) {
+const FORM_SECTIONS = ["keypad", "lock", "alarms"];
+const SECTION_PERM = {
+  keypad: "securitySettings",
+  lock: "lockSettings",
+  alarms: "alarmSettings",
+};
+
+export default function KeypadSettings({ device, section, alone = false }) {
+  const own = alone ? keysOf(section) : [...KEYS, "alarms"];
   const t = useT();
-  const single = targets.length === 1;
+  const show = (s) => !section || section === s;
+  const formHere = !section || FORM_SECTIONS.includes(section);
+  const { data: allDevices = [] } = useGetDevicesQuery(undefined, {
+    skip: !!device.adminView,
+  });
+  const others = allDevices.filter(
+    (d) =>
+      d.id !== device.id &&
+      d.role === device.role &&
+      (section
+        ? scopeOf(d, SECTION_PERM[section] ?? "") === "all"
+        : FORM_SECTIONS.some((s) => scopeOf(d, SECTION_PERM[s]) === "all")),
+  );
+  const [copyAll, setCopyAll] = useState(false);
+  const targets =
+    copyAll && formHere && others.length ? [device, ...others] : [device];
   const canKeypad = canDo(
     device,
     "securitySettings",
@@ -243,14 +306,19 @@ export default function KeypadSettings({ device, targets }) {
   const [status, setStatus] = useState(null);
 
   useEffect(() => {
-    if (base) setForm(base);
+    if (!base) return;
+    setForm((prev) =>
+      prev && alone
+        ? { ...base, ...Object.fromEntries(own.map((k) => [k, prev[k]])) }
+        : base,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [base]);
 
   const set = (k, v) => {
     setStatus(null);
     setForm({ ...form, [k]: v });
   };
-  // v27.2+: relay, latch, door sensor and exit button belong to the installer (and admins).
   const installerFirmware = !!device.rules?.features?.installerSettings;
   const installerHere =
     installerFirmware && (device.role === "INSTALLER" || !!device.adminView);
@@ -278,11 +346,11 @@ export default function KeypadSettings({ device, targets }) {
 
   const save = async (e) => {
     e.preventDefault();
-    const changes = base && form ? changesBetween(base, form) : {};
+    const changes = base && form ? changesBetween(base, form, own) : {};
     const detailChanges = {};
-    if (single && details.name.trim() !== device.name)
+    if (details.name.trim() !== device.name)
       detailChanges.name = details.name.trim();
-    if (single && Number(details.locationId) !== device.location?.id)
+    if (Number(details.locationId) !== device.location?.id)
       detailChanges.locationId = Number(details.locationId);
     if (!Object.keys(changes).length && !Object.keys(detailChanges).length)
       return setStatus({ ok: t("Nothing changed") });
@@ -342,9 +410,8 @@ export default function KeypadSettings({ device, targets }) {
       onSubmit={save}
       aria-label={t("Gate settings")}
     >
-      {single && !device.adminView && (
+      {show("device") && !device.adminView && (
         <>
-          <h3 className="group-title">{t("Details")}</h3>
           <div className="group">
             {row(
               "Device name",
@@ -377,7 +444,7 @@ export default function KeypadSettings({ device, targets }) {
               />,
             )}
             {!device.gateId && <AppLoginRow device={device} />}
-            <CloudRows device={device} />
+            <BackupRow device={device} />
             <RestartRow device={device} />
           </div>
           {canBackup && (
@@ -394,26 +461,34 @@ export default function KeypadSettings({ device, targets }) {
           )}
         </>
       )}
-      {!device.online && (
+      {show("cloud") && device.gateId && (
+        <>
+          <CloudStatus device={device} />
+          <p className="group-foot">
+            {t("The cloud keeps the gate's full history.")}
+          </p>
+        </>
+      )}
+      {formHere && !device.online && (
         <p className="group-foot">
           {t(
             "This gate is offline. Its keypad and alarm settings show when it is back.",
           )}
         </p>
       )}
-      {loadError && (
+      {formHere && loadError && (
         <p className="error group-foot" role="alert">
           {t(errorMessage(loadError))}
         </p>
       )}
-      {device.online && canKeypad && !form && !loadError && (
+      {formHere && device.online && canKeypad && !form && !loadError && (
         <p className="muted group-foot" role="status">
           {t("Loading…")}
         </p>
       )}
-      {form && (
+      {form && formHere && (
         <>
-          {canSec && (
+          {canSec && show("keypad") && (
             <>
               <h3 className="group-title">{t("Keypad security")}</h3>
               <div className="group">
@@ -466,7 +541,7 @@ export default function KeypadSettings({ device, targets }) {
             </>
           )}
 
-          {canLock && (
+          {canLock && show("lock") && (
             <>
               {(form.pulseMs !== undefined ||
                 form.doorSensor !== undefined) && (
@@ -483,7 +558,9 @@ export default function KeypadSettings({ device, targets }) {
                             "Held open for",
                             <select
                               value={form.latchS}
-                              onChange={(e) => set("latchS", Number(e.target.value))}
+                              onChange={(e) =>
+                                set("latchS", Number(e.target.value))
+                              }
                             >
                               {[3, 5, 8, 10].map((n) => (
                                 <option key={n} value={n}>
@@ -495,7 +572,12 @@ export default function KeypadSettings({ device, targets }) {
                         : form.pulseMs !== undefined &&
                           row(
                             "Open pulse (ms)",
-                            <input {...num("pulseMs")} min="100" max="10000" step="100" />,
+                            <input
+                              {...num("pulseMs")}
+                              min="100"
+                              max="10000"
+                              step="100"
+                            />,
                           )}
                       {form.doorSensor !== undefined &&
                         sw("doorSensor", "Door sensor connected")}
@@ -503,55 +585,55 @@ export default function KeypadSettings({ device, targets }) {
                         sw("keyUse", "Will anyone open this door with a key?")}
                     </div>
                   ) : (
-                  <div className="group">
-                    {form.latchOn
-                      ? row(
-                          "Relay mode",
-                          <input
-                            value={t("Latch, held {s} s", { s: form.latchS })}
-                            readOnly
-                            tabIndex={-1}
-                          />,
-                        )
-                      : form.pulseMs !== undefined &&
+                    <div className="group">
+                      {form.latchOn
+                        ? row(
+                            "Relay mode",
+                            <input
+                              value={t("Latch, held {s} s", { s: form.latchS })}
+                              readOnly
+                              tabIndex={-1}
+                            />,
+                          )
+                        : form.pulseMs !== undefined &&
+                          row(
+                            "Open pulse",
+                            <input
+                              value={t("{ms} ms", { ms: form.pulseMs })}
+                              readOnly
+                              tabIndex={-1}
+                            />,
+                          )}
+                      {form.doorSensor !== undefined &&
                         row(
-                          "Open pulse",
+                          "Door sensor connected",
                           <input
-                            value={t("{ms} ms", { ms: form.pulseMs })}
+                            value={form.doorSensor ? t("Yes") : t("No")}
                             readOnly
                             tabIndex={-1}
                           />,
                         )}
-                    {form.doorSensor !== undefined &&
-                      row(
-                        "Door sensor connected",
-                        <input
-                          value={form.doorSensor ? t("Yes") : t("No")}
-                          readOnly
-                          tabIndex={-1}
-                        />,
-                      )}
-                    {form.keyUse !== undefined &&
-                      row(
-                        "Will anyone open this door with a key?",
-                        <input
-                          value={form.keyUse ? t("Yes") : t("No")}
-                          readOnly
-                          tabIndex={-1}
-                        />,
-                      )}
-                  </div>
+                      {form.keyUse !== undefined &&
+                        row(
+                          "Will anyone open this door with a key?",
+                          <input
+                            value={form.keyUse ? t("Yes") : t("No")}
+                            readOnly
+                            tabIndex={-1}
+                          />,
+                        )}
+                    </div>
                   )}
                   <p className="group-foot">
                     {installerHere
                       ? t("With the door sensor off, door alarms are off too.")
                       : installerOnly
-                      ? t(
-                          "Set by the installer. With the door sensor off, door alarms are off too.",
-                        )
-                      : t(
-                          "Change these on the gate's own dashboard (admin login). With the door sensor off, door alarms are off too.",
-                        )}
+                        ? t(
+                            "Set by the installer. With the door sensor off, door alarms are off too.",
+                          )
+                        : t(
+                            "Change these on the gate's own dashboard (admin login). With the door sensor off, door alarms are off too.",
+                          )}
                   </p>
                 </>
               )}
@@ -580,7 +662,11 @@ export default function KeypadSettings({ device, targets }) {
                     {form.exitPulseMs !== undefined &&
                       row(
                         "Exit relay time (ms)",
-                        <input value={form.exitPulseMs || t("Same as the lock")} readOnly tabIndex={-1} />,
+                        <input
+                          value={form.exitPulseMs || t("Same as the lock")}
+                          readOnly
+                          tabIndex={-1}
+                        />,
                       )}
                   </>
                 ) : (
@@ -598,12 +684,22 @@ export default function KeypadSettings({ device, targets }) {
                     {form.exitMinMs !== undefined &&
                       row(
                         "Shortest press that counts (ms)",
-                        <input {...num("exitMinMs")} min="10" max="500" step="5" />,
+                        <input
+                          {...num("exitMinMs")}
+                          min="10"
+                          max="500"
+                          step="5"
+                        />,
                       )}
                     {form.exitPulseMs !== undefined &&
                       row(
                         "Exit relay time (ms, 0 = same as the lock)",
-                        <input {...num("exitPulseMs")} min="0" max="10000" step="100" />,
+                        <input
+                          {...num("exitPulseMs")}
+                          min="0"
+                          max="10000"
+                          step="100"
+                        />,
                       )}
                   </>
                 )}
@@ -616,7 +712,7 @@ export default function KeypadSettings({ device, targets }) {
             </>
           )}
 
-          {canAlarm && (
+          {canAlarm && show("alarms") && (
             <>
               <h3 className="group-title">
                 {t("Keypad alarm and quiet hours")}
@@ -665,7 +761,9 @@ export default function KeypadSettings({ device, targets }) {
                         <span>{t(name)}</span>
                         <span className="muted small">
                           {a.fixed
-                            ? t("Follows the key question: on when nobody opens with a key.")
+                            ? t(
+                                "Follows the key question: on when nobody opens with a key.",
+                              )
                             : t(what)}
                         </span>
                       </span>
@@ -753,13 +851,31 @@ export default function KeypadSettings({ device, targets }) {
           {status.ok}
         </p>
       )}
-      <button className="btn btn-primary btn-lg" disabled={status?.busy}>
-        {status?.busy
-          ? t("Saving…")
-          : single
-            ? t("Save to {name}", { name: device.name })
-            : t("Save to all gates")}
-      </button>
+      {form && formHere && others.length > 0 && (
+        <label className="set-row copy-all">
+          <span>
+            {t("Also save to my other gates ({n})", { n: others.length })}
+            <span className="muted small block">
+              {t("Only what you change here is copied.")}
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            className="switch"
+            checked={copyAll}
+            onChange={(e) => setCopyAll(e.target.checked)}
+          />
+        </label>
+      )}
+      {(formHere || section === "device") && (
+        <button className="btn btn-primary btn-lg" disabled={status?.busy}>
+          {status?.busy
+            ? t("Saving…")
+            : targets.length > 1
+              ? t("Save to {n} gates", { n: targets.length })
+              : t("Save to {name}", { name: device.name })}
+        </button>
+      )}
     </form>
   );
 }

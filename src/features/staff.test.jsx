@@ -44,7 +44,35 @@ describe("staff screens", () => {
     const nav = await screen.findByRole("navigation", { name: "Admin" });
     expect(within(nav).getByRole("link", { name: "Gates" })).toHaveAttribute("href", "/admin/gates");
     expect(screen.queryByRole("navigation", { name: "Main" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open app" })).toHaveAttribute("href", "/");
+    expect(screen.queryByRole("link", { name: "Open app" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/admin/account");
+  });
+
+  test("the admin's account page stays in the console: profile, language, password, no locations or gates", async () => {
+    mockFetch({ "GET /api/me": me("ADMIN") });
+    renderApp("/admin/account");
+    expect(await screen.findByRole("heading", { level: 1, name: "Account" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Admin" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
+    expect(screen.getByRole("button", { name: /Change password/ })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "العربية" })).toBeInTheDocument();
+    expect(screen.queryByText("Locations")).toBeNull();
+    expect(screen.queryByText("Gate settings")).toBeNull();
+  });
+});
+
+describe("admin gate page", () => {
+  test("an unclaimed gate shows Details and Installer settings on one page, no tabs", async () => {
+    mockFetch({
+      "GET /api/me": me("ADMIN"),
+      "GET /api/admin/gates/2": { id: 2, uid: "gc-abc", name: null, online: false, firmware: "27", registeredAt: "2026-12-17T16:31:00Z", people: [] },
+    });
+    renderApp("/admin/gates/2");
+    expect(await screen.findByRole("heading", { level: 1, name: "Unclaimed gate" })).toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.getByText("Not yet")).toBeInTheDocument();
+    const inst = screen.getByRole("region", { name: "Installer settings" });
+    expect(within(inst).getByText("The gate is offline.")).toBeInTheDocument();
   });
 });
 

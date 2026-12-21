@@ -46,6 +46,114 @@ const gateApi = api.injectEndpoints({
       }),
       invalidatesTags: (_r, _e, deviceId) => [{ type: "Device", id: deviceId }],
     }),
+    getDeviceSystem: b.query({
+      query: (deviceId) => `${base(deviceId)}/system`,
+      providesTags: (_r, _e, deviceId) => [
+        { type: "DeviceSystem", id: deviceId },
+      ],
+      keepUnusedDataFor: 0,
+    }),
+    setBluetooth: b.mutation({
+      query: ({ deviceId, on }) => ({
+        url: `${base(deviceId)}/bluetooth`,
+        method: "POST",
+        body: { on },
+      }),
+      invalidatesTags: (_r, _e, { deviceId }) => [
+        { type: "DeviceSystem", id: deviceId },
+        { type: "Device", id: deviceId },
+      ],
+    }),
+    setWifi: b.mutation({
+      query: ({ deviceId, slot, ...body }) => ({
+        url: `${base(deviceId)}/wifi/${slot}`,
+        method: "PUT",
+        body,
+      }),
+      invalidatesTags: (_r, _e, { deviceId }) => [
+        { type: "DeviceSystem", id: deviceId },
+      ],
+    }),
+    removeWifi: b.mutation({
+      query: ({ deviceId, slot }) => ({
+        url: `${base(deviceId)}/wifi/${slot}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: (_r, _e, { deviceId }) => [
+        { type: "DeviceSystem", id: deviceId },
+      ],
+    }),
+    scanWifi: b.mutation({
+      query: (deviceId) => ({
+        url: `${base(deviceId)}/wifi-scan`,
+        method: "POST",
+      }),
+    }),
+    getWifiScan: b.query({
+      query: (deviceId) => `${base(deviceId)}/wifi-scan`,
+      keepUnusedDataFor: 0,
+    }),
+    setHotspot: b.mutation({
+      query: ({ deviceId, ...body }) => ({
+        url: `${base(deviceId)}/hotspot`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: (_r, _e, { deviceId }) => [
+        { type: "DeviceSystem", id: deviceId },
+      ],
+    }),
+    getBluButtons: b.query({
+      query: (deviceId) => `${base(deviceId)}/blu-buttons`,
+      providesTags: (_r, _e, deviceId) => [
+        { type: "BluButtons", id: deviceId },
+      ],
+      keepUnusedDataFor: 0,
+    }),
+    editBluButton: b.mutation({
+      query: ({ deviceId, id, ...body }) => ({
+        url: `${base(deviceId)}/blu-buttons/${id}`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: (_r, _e, { deviceId }) => [
+        { type: "BluButtons", id: deviceId },
+      ],
+    }),
+    removeBluButton: b.mutation({
+      query: ({ deviceId, id }) => ({
+        url: `${base(deviceId)}/blu-buttons/${id}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: (_r, _e, { deviceId }) => [
+        { type: "BluButtons", id: deviceId },
+      ],
+    }),
+    getKeypad: b.query({
+      query: (deviceId) => `${base(deviceId)}/keypad`,
+      providesTags: (_r, _e, deviceId) => [{ type: "Keypad", id: deviceId }],
+      keepUnusedDataFor: 0,
+    }),
+    setRing: b.mutation({
+      query: ({ deviceId, ...body }) => ({
+        url: `${base(deviceId)}/keypad/ring`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: (_r, _e, { deviceId }) => [
+        { type: "Keypad", id: deviceId },
+      ],
+    }),
+    keypadAction: b.mutation({
+      query: ({ deviceId, action, ...body }) => ({
+        url: `${base(deviceId)}/keypad/${action}`,
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: (_r, _e, { deviceId }) => [
+        { type: "Keypad", id: deviceId },
+      ],
+    }),
     restartDevice: b.mutation({
       query: (deviceId) => ({
         url: `${base(deviceId)}/restart`,
@@ -237,6 +345,19 @@ export const {
   useDeleteGuestPinMutation,
   useTamperOkMutation,
   useRestartDeviceMutation,
+  useGetDeviceSystemQuery,
+  useSetBluetoothMutation,
+  useSetWifiMutation,
+  useRemoveWifiMutation,
+  useScanWifiMutation,
+  useLazyGetWifiScanQuery,
+  useSetHotspotMutation,
+  useGetBluButtonsQuery,
+  useEditBluButtonMutation,
+  useRemoveBluButtonMutation,
+  useGetKeypadQuery,
+  useSetRingMutation,
+  useKeypadActionMutation,
   useSwitchToAppLoginMutation,
   useLazyGetBackupQuery,
   useGetMembersQuery,

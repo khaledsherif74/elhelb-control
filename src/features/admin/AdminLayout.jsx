@@ -17,7 +17,6 @@ const NAV = [
   ["/admin/audit", "Audit log"],
 ];
 
-// The admin console has its own top bar (not the app's), kept on phones with scrolling links.
 export default function AdminLayout() {
   const t = useT();
   useLiveUpdates();
@@ -53,12 +52,13 @@ export default function AdminLayout() {
             ))}
           </nav>
           <div className="admin-topnav-end">
-            <Link to="/" className="btn btn-outline btn-sm">
-              {t("Open app")}
-            </Link>
-            <Link to="/account" className="avatar" aria-label={t("Account")}>
+            <NavLink
+              to="/admin/account"
+              className="avatar"
+              aria-label={t("Account")}
+            >
               {initials(me?.name)}
-            </Link>
+            </NavLink>
           </div>
         </div>
       </header>

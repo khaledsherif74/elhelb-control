@@ -1,7 +1,7 @@
 import { describe, test, expect, vi, beforeEach } from "vitest";
 import { screen, within, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { mockFetch, renderApp, device } from "../test/utils";
+import { mockFetch, renderApp, device, openGateSettings } from "../test/utils";
 import { act } from "@testing-library/react";
 import { emitServer } from "../test/socketMock";
 
@@ -232,7 +232,7 @@ describe("gate tabs", () => {
     ).toBeInTheDocument();
   });
 
-  test("gate page: History first, then Family & users; no Settings tab", async () => {
+  test("gate page: History first, then Family & users; settings live on the Settings page", async () => {
     setup();
     renderApp("/devices/1");
     const tabs = await screen.findAllByRole("tab");
@@ -290,12 +290,18 @@ describe("gate tabs", () => {
       "PATCH /api/devices/2/settings": rec("PATCH 2/settings"),
     });
     renderApp("/settings");
-    let form = await screen.findByRole("form", { name: "Gate settings" });
+    let form = await openGateSettings(user, "Device");
     expect(await within(form).findByLabelText("Firmware")).toHaveValue("v25");
-    expect(within(form).queryByLabelText(/Pulse/)).toBeNull();
-
     await user.clear(within(form).getByLabelText("Device name"));
     await user.type(within(form).getByLabelText("Device name"), "Front Gate");
+    await user.click(
+      within(form).getByRole("button", { name: "Save to Main Gate" }),
+    );
+    expect(await within(form).findByText("Saved")).toBeInTheDocument();
+
+    form = await openGateSettings(user, "Lock & door");
+    expect(within(form).queryByLabelText(/Pulse/)).toBeNull();
+    form = await openGateSettings(user, "Keypad & codes");
     const lock = await within(form).findByLabelText(/Lock after wrong PINs/);
     expect(lock).toHaveValue(5);
     await user.clear(lock);
@@ -310,28 +316,165 @@ describe("gate tabs", () => {
     expect(patched).toContainEqual(["PATCH 1", { name: "Front Gate" }]);
     expect(patched).toContainEqual(["PATCH 1/settings", { lockAfter: 3 }]);
     expect(patched.map((p) => p[0])).not.toContain("PATCH 2/settings");
+  });
 
-    patched.length = 0;
-    await user.selectOptions(screen.getByLabelText("Gate"), "All gates (2)");
-    form = await screen.findByRole("form", { name: "Gate settings" });
-    expect(within(form).queryByLabelText("Device name")).toBeNull();
+  test("settings: saving one section keeps another section's unsaved edits and never sends them", async () => {
+    const user = userEvent.setup();
+    setup();
+    let current = {
+      lockAfter: 5,
+      lockFirstMin: 1,
+      lockMaxMin: 15,
+      minPin: 5,
+      exitOpens: true,
+      exitWaitMs: 3000,
+      exitWaitDefaultMs: 2000,
+      keypadAlarmSec: 120,
+      quietOn: false,
+      quietFrom: 1320,
+      quietTo: 360,
+      alarms: [5, 1].map((limit, id) => ({
+        id,
+        on: true,
+        keypad: false,
+        limit,
+      })),
+    };
+    const patched = [];
+    mockFetch({
+      "GET /api/me": () => [200, me],
+      "GET /api/notifications": notes,
+      "GET /api/locations": [{ id: 1, name: "Alex" }],
+      "GET /api/devices": [device()],
+      "GET /api/devices/1": device({ firmware: "25" }),
+      "GET /api/devices/1/settings": () => [200, current],
+      "PATCH /api/devices/1/settings": async (req) => {
+        const body = await req.json();
+        patched.push(body);
+        current = {
+          ...current,
+          ...body,
+          alarms: current.alarms.map((x) => ({
+            ...x,
+            ...(body.alarms ?? []).find((b) => b.id === x.id),
+          })),
+        };
+        return [200, current];
+      },
+    });
+    renderApp("/settings");
+    const alarms = await openGateSettings(user, "Alarms & sounds");
+    await user.clear(
+      await within(alarms).findByLabelText("Door left open limit"),
+    );
+    await user.type(
+      within(alarms).getByLabelText("Door left open limit"),
+      "10",
+    );
+
+    const lock = await openGateSettings(user, "Lock & door");
+    await user.click(
+      await within(lock).findByRole("checkbox", {
+        name: "Exit button opens the gate",
+      }),
+    );
+    await user.click(
+      within(lock).getByRole("button", { name: "Save to Main Gate" }),
+    );
+    expect(await within(lock).findByText("Saved")).toBeInTheDocument();
+    expect(patched).toEqual([{ exitOpens: false }]);
+
+    await waitFor(() =>
+      expect(within(alarms).getByLabelText("Door left open limit")).toHaveValue(
+        10,
+      ),
+    );
+    await user.click(
+      within(alarms).getByRole("button", { name: "Save to Main Gate" }),
+    );
+    await waitFor(() =>
+      expect(patched).toEqual([
+        { exitOpens: false },
+        { alarms: [{ id: 1, limit: 10 }] },
+      ]),
+    );
+  });
+
+  test("settings: copy to my other gates sends only the changes", async () => {
+    const user = userEvent.setup();
+    setup();
+    const patched = [];
+    const keypad = {
+      lockAfter: 5,
+      lockFirstMin: 1,
+      lockMaxMin: 15,
+      minPin: 5,
+      exitOpens: true,
+      exitWaitMs: 3000,
+      exitWaitDefaultMs: 2000,
+      keypadAlarmSec: 120,
+      quietOn: false,
+      quietFrom: 1320,
+      quietTo: 360,
+      alarms: [5, 1, 0].map((limit, id) => ({
+        id,
+        on: true,
+        keypad: false,
+        limit,
+      })),
+    };
+    const rec = (url) => async (req) => {
+      patched.push([url, await req.json()]);
+      return [200, keypad];
+    };
+    mockFetch({
+      "GET /api/me": () => [200, me],
+      "GET /api/notifications": notes,
+      "GET /api/locations": [{ id: 1, name: "Alex" }],
+      "GET /api/devices": [device(), device({ id: 2, name: "Side Door" })],
+      "GET /api/devices/1": device({ firmware: "25" }),
+      "GET /api/devices/1/settings": keypad,
+      "PATCH /api/devices/1/settings": rec("PATCH 1/settings"),
+      "PATCH /api/devices/2/settings": rec("PATCH 2/settings"),
+    });
+    renderApp("/settings");
+    let form = await openGateSettings(user, "Lock & door");
     await user.click(
       await within(form).findByRole("checkbox", {
         name: "Exit button opens the gate",
       }),
     );
-    await user.clear(within(form).getByLabelText("Door left open limit"));
-    await user.type(within(form).getByLabelText("Door left open limit"), "10");
     await user.click(
-      within(form).getByRole("button", { name: "Save to all gates" }),
+      within(form).getByRole("checkbox", {
+        name: /Also save to my other gates \(1\)/,
+      }),
+    );
+    await user.click(
+      within(form).getByRole("button", { name: "Save to 2 gates" }),
     );
     expect(
       await within(form).findByText("Saved to 2 gates"),
     ).toBeInTheDocument();
-    const sentChanges = { exitOpens: false, alarms: [{ id: 1, limit: 10 }] };
+
+    form = await openGateSettings(user, "Alarms & sounds");
+    await user.clear(within(form).getByLabelText("Door left open limit"));
+    await user.type(within(form).getByLabelText("Door left open limit"), "10");
+    await user.click(
+      within(form).getByRole("checkbox", {
+        name: /Also save to my other gates \(1\)/,
+      }),
+    );
+    await user.click(
+      within(form).getByRole("button", { name: "Save to 2 gates" }),
+    );
+    expect(
+      await within(form).findByText("Saved to 2 gates"),
+    ).toBeInTheDocument();
     expect(patched).toEqual([
-      ["PATCH 1/settings", sentChanges],
-      ["PATCH 2/settings", sentChanges],
+      ["PATCH 1/settings", { exitOpens: false }],
+      ["PATCH 2/settings", { exitOpens: false }],
+      ["PATCH 1/settings", { alarms: [{ id: 1, limit: 10 }] }],
+      ["PATCH 2/settings", { alarms: [{ id: 1, limit: 10 }] }],
     ]);
   });
 });

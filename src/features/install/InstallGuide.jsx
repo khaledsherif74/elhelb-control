@@ -23,8 +23,8 @@ const STEPS = [
   "Summary",
   "Hand over",
 ];
-const CLAIMED = 3; // steps from here need the claimed gate
-const FORCED_DOOR = 2; // alarm id of "Door opened with no allowed entry"
+const CLAIMED = 3;
+const FORCED_DOOR = 2;
 
 const CHECKLIST = [
   "Controller (Shelly) fitted and powered",
@@ -51,7 +51,6 @@ const fromTime = (v) => {
   return h * 60 + m;
 };
 
-// shortcut: progress lives in this browser (localStorage), store it on the server if installers switch phones mid-install.
 const saved = (id) => {
   try {
     return JSON.parse(localStorage.getItem(`install:${id}`)) ?? {};
@@ -60,7 +59,6 @@ const saved = (id) => {
   }
 };
 
-// Pass / fail answers get green / red; choices (lock type, the key question) stay neutral.
 const TONE = { Yes: "opt-yes", No: "opt-no" };
 
 function YesNo({ label, value, onChange, options, neutral }) {
@@ -74,7 +72,10 @@ function YesNo({ label, value, onChange, options, neutral }) {
       <legend>{t(label)}</legend>
       <div className="segmented" style={{ "--n": opts.length }}>
         {opts.map(([v, l]) => (
-          <label key={String(v)} className={`segmented-item ${neutral ? "" : (TONE[l] ?? "")}`}>
+          <label
+            key={String(v)}
+            className={`segmented-item ${neutral ? "" : (TONE[l] ?? "")}`}
+          >
             <input
               type="radio"
               checked={value === v}
@@ -88,7 +89,6 @@ function YesNo({ label, value, onChange, options, neutral }) {
   );
 }
 
-// A fresh guide per gate, so one gate's answers never carry over to another.
 export default function InstallGuide() {
   const id = Number(useParams().id) || null;
   return <Guide key={id ?? "new"} id={id} />;
@@ -495,8 +495,6 @@ function DoorStep({ device, checks, check }) {
         onChange={async (v) => {
           check("keyAnswer", v);
           try {
-            // A key opening looks like a forced door: with keys in use that alarm is off.
-            // v29 has the question itself (key_use) and refuses switching the alarm directly.
             await save(
               s.keyUse !== undefined
                 ? { keyUse: v }
@@ -704,7 +702,11 @@ function HandOver({ device, onMade, onDone }) {
       </label>
       <label className="field">
         {t("Flat (only if they live in the building)")}
-        <input value={form.flat} onChange={set("flat")} {...flatProps(device, t)} />
+        <input
+          value={form.flat}
+          onChange={set("flat")}
+          {...flatProps(device, t)}
+        />
       </label>
       {state.error && (
         <p className="error" role="alert">

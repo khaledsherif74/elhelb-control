@@ -27,8 +27,12 @@ const MODES = [
   ...(import.meta.env.DEV ? [["lan", "Address (dev)"]] : []),
 ];
 
-// inline: the same form inside a page (the install guide), claiming only.
-export default function AddDeviceDialog({ open, onClose, onAdded, inline = false }) {
+export default function AddDeviceDialog({
+  open,
+  onClose,
+  onAdded,
+  inline = false,
+}) {
   const { data: locations = [] } = useGetLocationsQuery();
   const [addLocation, locState] = useAddLocationMutation();
   const [addDevice, devState] = useAddDeviceMutation();
@@ -80,145 +84,145 @@ export default function AddDeviceDialog({ open, onClose, onAdded, inline = false
 
   const modes = inline ? MODES.filter(([m]) => m !== "lan") : MODES;
   const body = (
-      <form className="stack" onSubmit={submit}>
-        <div
-          className="segmented"
-          style={{ "--n": modes.length }}
-          role="radiogroup"
-          aria-label={t("How to add the gate")}
-        >
-          {modes.map(([value, label]) => (
-            <label key={value} className="segmented-item">
-              <input
-                type="radio"
-                name="how"
-                value={value}
-                checked={mode === value}
-                onChange={() => setMode(value)}
-              />
-              <span className="choice-label">{t(label)}</span>
-            </label>
-          ))}
-        </div>
-        {mode === "code" && (
-          <label className="field">
-            {t("Claim code")}
+    <form className="stack" onSubmit={submit}>
+      <div
+        className="segmented"
+        style={{ "--n": modes.length }}
+        role="radiogroup"
+        aria-label={t("How to add the gate")}
+      >
+        {modes.map(([value, label]) => (
+          <label key={value} className="segmented-item">
             <input
-              value={form.code}
-              onChange={set("code")}
-              placeholder="K7M3-PQ9XRT"
-              required
-              minLength={6}
-              maxLength={20}
-              autoComplete="off"
-              autoCapitalize="characters"
-              spellCheck={false}
+              type="radio"
+              name="how"
+              value={value}
+              checked={mode === value}
+              onChange={() => setMode(value)}
             />
-            <span className="hint">
-              {t("On the sticker inside the gate's box.")}
-            </span>
+            <span className="choice-label">{t(label)}</span>
           </label>
-        )}
-        {mode === "button" && (
-          <ol className="steps">
-            <li>
-              {t(
-                "Briefly press the button inside the gate (under 2 seconds). The keypad beeps once.",
-              )}
-            </li>
-            <li>
-              {t("Within 2 minutes, from the same Wi-Fi as the gate, tap Add.")}
-            </li>
-          </ol>
-        )}
+        ))}
+      </div>
+      {mode === "code" && (
         <label className="field">
-          {t("Name")}
+          {t("Claim code")}
           <input
-            value={form.name}
-            onChange={set("name")}
-            placeholder="Main Gate"
+            value={form.code}
+            onChange={set("code")}
+            placeholder="K7M3-PQ9XRT"
+            required
+            minLength={6}
+            maxLength={20}
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+          />
+          <span className="hint">
+            {t("On the sticker inside the gate's box.")}
+          </span>
+        </label>
+      )}
+      {mode === "button" && (
+        <ol className="steps">
+          <li>
+            {t(
+              "Briefly press the button inside the gate (under 2 seconds). The keypad beeps once.",
+            )}
+          </li>
+          <li>
+            {t("Within 2 minutes, from the same Wi-Fi as the gate, tap Add.")}
+          </li>
+        </ol>
+      )}
+      <label className="field">
+        {t("Name")}
+        <input
+          value={form.name}
+          onChange={set("name")}
+          placeholder="Main Gate"
+          required
+          maxLength={60}
+        />
+      </label>
+      <label className="field">
+        {t("Location")}
+        <select value={locationId} onChange={set("locationId")}>
+          {locations.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.name}
+            </option>
+          ))}
+          <option value={NEW}>{t("New location…")}</option>
+        </select>
+      </label>
+      {locationId === NEW && (
+        <label className="field">
+          {t("New location name")}
+          <input
+            value={form.newLocation}
+            onChange={set("newLocation")}
+            placeholder="Alex"
             required
             maxLength={60}
           />
         </label>
-        <label className="field">
-          {t("Location")}
-          <select value={locationId} onChange={set("locationId")}>
-            {locations.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-            <option value={NEW}>{t("New location…")}</option>
-          </select>
-        </label>
-        {locationId === NEW && (
+      )}
+      {mode === "lan" && (
+        <>
           <label className="field">
-            {t("New location name")}
+            {t("Device address")}
             <input
-              value={form.newLocation}
-              onChange={set("newLocation")}
-              placeholder="Alex"
+              value={form.url}
+              onChange={set("url")}
+              placeholder="http://192.168.1.166"
               required
-              maxLength={60}
+              inputMode="url"
             />
           </label>
-        )}
-        {mode === "lan" && (
-          <>
+          <div className="row-2">
             <label className="field">
-              {t("Device address")}
+              {t("User")}
               <input
-                value={form.url}
-                onChange={set("url")}
-                placeholder="http://192.168.1.166"
+                value={form.username}
+                onChange={set("username")}
                 required
-                inputMode="url"
+                autoComplete="off"
               />
             </label>
-            <div className="row-2">
-              <label className="field">
-                {t("User")}
-                <input
-                  value={form.username}
-                  onChange={set("username")}
-                  required
-                  autoComplete="off"
-                />
-              </label>
-              <label className="field">
-                {t("Web password")}
-                <input
-                  type="password"
-                  value={form.password}
-                  onChange={set("password")}
-                  required
-                  autoComplete="new-password"
-                />
-              </label>
-            </div>
-          </>
-        )}
-        {error && (
-          <p className="error" role="alert">
-            {t(errorMessage(error))}
-          </p>
-        )}
-        {inline ? (
-          <button className="btn btn-primary btn-lg" disabled={busy}>
-            {busy ? t("Claiming…") : t("Claim")}
-          </button>
-        ) : (
-          <div className="dialog-actions">
-            <button type="button" className="btn btn-outline" onClick={close}>
-              {t("Cancel")}
-            </button>
-            <button className="btn btn-primary" disabled={busy}>
-              {busy ? t("Adding…") : t("Add")}
-            </button>
+            <label className="field">
+              {t("Web password")}
+              <input
+                type="password"
+                value={form.password}
+                onChange={set("password")}
+                required
+                autoComplete="new-password"
+              />
+            </label>
           </div>
-        )}
-      </form>
+        </>
+      )}
+      {error && (
+        <p className="error" role="alert">
+          {t(errorMessage(error))}
+        </p>
+      )}
+      {inline ? (
+        <button className="btn btn-primary btn-lg" disabled={busy}>
+          {busy ? t("Claiming…") : t("Claim")}
+        </button>
+      ) : (
+        <div className="dialog-actions">
+          <button type="button" className="btn btn-outline" onClick={close}>
+            {t("Cancel")}
+          </button>
+          <button className="btn btn-primary" disabled={busy}>
+            {busy ? t("Adding…") : t("Add")}
+          </button>
+        </div>
+      )}
+    </form>
   );
   if (inline) return body;
   return (

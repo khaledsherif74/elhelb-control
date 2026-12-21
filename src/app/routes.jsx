@@ -23,6 +23,7 @@ import {
   AdminUsers,
 } from "../features/admin/AdminPages";
 import AdminRoles from "../features/admin/AdminRoles";
+import AdminAccount from "../features/admin/AdminAccount";
 
 export const routes = [
   {
@@ -46,6 +47,7 @@ export const routes = [
               { path: "firmware", element: <AdminFirmware /> },
               { path: "audit", element: <AdminAudit /> },
               { path: "roles", element: <AdminRoles /> },
+              { path: "account", element: <AdminAccount /> },
             ],
           },
           {

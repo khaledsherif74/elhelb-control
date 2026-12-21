@@ -1,7 +1,7 @@
 import { describe, test, expect, vi } from "vitest";
 import { screen, within, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { mockFetch, renderApp, device } from "../test/utils";
+import { mockFetch, renderApp, device, openGateSettings } from "../test/utils";
 import { emitServer } from "../test/socketMock";
 
 vi.mock("socket.io-client", async () => ({
@@ -107,10 +107,12 @@ describe("v27", () => {
     URL.createObjectURL = vi.fn(() => "blob:x");
     URL.revokeObjectURL = vi.fn();
     renderApp("/settings");
-    const form = await screen.findByRole("form", { name: "Gate settings" });
+    let form = await openGateSettings(user, "Cloud");
     expect(await within(form).findByText("Connected")).toBeInTheDocument();
-    expect(within(form).queryByRole("button", { name: "Use limited login" })).toBeNull();
+    form = await openGateSettings(user, "Lock & door");
     expect(await within(form).findByLabelText("Open pulse")).toHaveAttribute("readonly");
+    form = await openGateSettings(user, "Device");
+    expect(within(form).queryByRole("button", { name: "Use limited login" })).toBeNull();
     await user.click(within(form).getByRole("button", { name: "Download" }));
     await waitFor(() => expect(downloads).toBe(1));
   });

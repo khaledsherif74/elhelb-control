@@ -103,7 +103,7 @@ function Locations() {
   );
 }
 
-function PasswordDialog({ open, onClose }) {
+export function PasswordDialog({ open, onClose }) {
   const t = useT();
   const [change, { isLoading, error, isSuccess, reset }] =
     useChangePasswordMutation();
@@ -236,7 +236,7 @@ const ICON = {
   delete: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
 };
 
-function MenuRow({ icon, label, value, to, onClick }) {
+export function MenuRow({ icon, label, value, to, onClick }) {
   const body = (
     <>
       <span className="menu-icon" aria-hidden="true">

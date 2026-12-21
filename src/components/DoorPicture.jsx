@@ -1,7 +1,5 @@
 import { useId } from "react";
 
-// The large door on the status card, drawn like the gate's own dashboard: a frame,
-// and a leaf that swings toward you when open. Colour comes from the tone (currentColor).
 export default function DoorPicture({ open = false, size = 120 }) {
   const id = useId();
   return (
@@ -18,7 +16,14 @@ export default function DoorPicture({ open = false, size = 120 }) {
           <stop offset="1" stopColor="currentColor" stopOpacity="0.3" />
         </linearGradient>
       </defs>
-      <rect x="13" y="17" width="94" height="133" fill="currentColor" opacity="0.12" />
+      <rect
+        x="13"
+        y="17"
+        width="94"
+        height="133"
+        fill="currentColor"
+        opacity="0.12"
+      />
       <path
         d="M10 150V17a3 3 0 0 1 3-3h94a3 3 0 0 1 3 3v133"
         fill="none"
@@ -37,7 +42,13 @@ export default function DoorPicture({ open = false, size = 120 }) {
         </>
       ) : (
         <>
-          <rect x="13" y="17" width="94" height="133" fill={`url(#${id}leaf)`} />
+          <rect
+            x="13"
+            y="17"
+            width="94"
+            height="133"
+            fill={`url(#${id}leaf)`}
+          />
           <rect x="92" y="72" width="4" height="22" rx="2" fill="#9aa0a6" />
         </>
       )}

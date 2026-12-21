@@ -3,7 +3,13 @@ import { screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { mockFetch, renderApp, device } from "../test/utils";
 import { webcrypto } from "node:crypto";
-import { sign, openOverBluetooth, savedPass, savePass } from "./gate/bleOpen";
+import {
+  sign,
+  openOverBluetooth,
+  savedPass,
+  savePass,
+  connectGate,
+} from "./gate/bleOpen";
 
 vi.mock("socket.io-client", async () => ({
   io: (await import("../test/socketMock")).ioMock,
@@ -308,5 +314,69 @@ describe("Bluetooth open", () => {
     expect(savedPass(9)).toBeNull();
     savePass(9, later);
     expect(savedPass(9)).toMatchObject({ pass: "p" });
+  });
+});
+
+describe("Bluetooth connect to a remembered gate", () => {
+  const chooserGate = { gatt: { connect: async () => "server" } };
+
+  test("not heard lately: no blind connect, straight to the chooser (by name only)", async () => {
+    const remembered = {
+      name: "Gate-f46f78",
+      addEventListener: () => {},
+      watchAdvertisements: async () => {},
+      gatt: { connect: vi.fn(), disconnect: vi.fn() },
+    };
+    vi.stubGlobal("navigator", {
+      bluetooth: {
+        getDevices: async () => [remembered],
+        requestDevice: vi.fn(async () => chooserGate),
+      },
+    });
+    const c = await connectGate("Gate-f46f78");
+    expect(remembered.gatt.connect).not.toHaveBeenCalled();
+    expect(c.phone).toBe(chooserGate);
+    const opts = navigator.bluetooth.requestDevice.mock.calls[0][0];
+    expect(opts.filters).toEqual([{ namePrefix: "Gate-f46f78" }]);
+    expect(opts.optionalServices).toHaveLength(1);
+  });
+
+  test("heard but the connect fails: the half-open try is cancelled before the chooser", async () => {
+    const order = [];
+    const remembered = {
+      name: "Gate-f46f78",
+      addEventListener: (_e, fn) => setTimeout(fn, 0),
+      watchAdvertisements: async () => {},
+      gatt: {
+        connect: async () => {
+          throw new DOMException("Connection attempt failed.", "NetworkError");
+        },
+        disconnect: () => order.push("disconnect"),
+      },
+    };
+    vi.stubGlobal("navigator", {
+      bluetooth: {
+        getDevices: async () => [remembered],
+        requestDevice: async () => (order.push("chooser"), chooserGate),
+      },
+    });
+    await connectGate("Gate-f46f78");
+    expect(order).toEqual(["disconnect", "chooser"]);
+  });
+
+  test("heard and reachable: opens without the chooser", async () => {
+    const remembered = {
+      name: "Gate-f46f78",
+      addEventListener: (_e, fn) => setTimeout(fn, 0),
+      watchAdvertisements: async () => {},
+      gatt: { connect: async () => "server", disconnect: vi.fn() },
+    };
+    const requestDevice = vi.fn();
+    vi.stubGlobal("navigator", {
+      bluetooth: { getDevices: async () => [remembered], requestDevice },
+    });
+    const c = await connectGate("Gate-f46f78");
+    expect(c.server).toBe("server");
+    expect(requestDevice).not.toHaveBeenCalled();
   });
 });

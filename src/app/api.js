@@ -26,6 +26,9 @@ export const api = createApi({
   baseQuery,
   tagTypes: [
     "Me",
+    "DeviceSystem",
+    "BluButtons",
+    "Keypad",
     "Device",
     "Location",
     "Residents",

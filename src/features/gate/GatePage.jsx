@@ -29,7 +29,6 @@ export default function GatePage() {
       </p>
     );
 
-  // App accounts (People) live in Family & users, above what is stored on the gate.
   const appUsers =
     !!device.gateId &&
     canDo(device, "inviteResidents", "createRenter", "extendRenter");

@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { vi } from "vitest";
@@ -50,3 +50,8 @@ export const device = (over = {}) => ({
   location: { id: 1, name: "Alex" },
   ...over,
 });
+
+// eslint-disable-next-line no-unused-vars
+export async function openGateSettings(_user, section) {
+  return screen.findByRole("region", { name: section });
+}

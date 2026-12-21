@@ -21,7 +21,6 @@ function SiteRow({ device, to }) {
   );
 }
 
-// An installer account's home: gates being set up, gates handed over, and a new install.
 export default function InstallerHome() {
   const t = useT();
   const { data: devices = [], isLoading, error } = useGetDevicesQuery();
@@ -65,7 +64,9 @@ export default function InstallerHome() {
                 <GateIcon size={30} strokeWidth={1.8} />
               </span>
               <h3>{t("No gate is being set up.")}</h3>
-              <p className="muted">{t("Start at the site, next to the controller.")}</p>
+              <p className="muted">
+                {t("Start at the site, next to the controller.")}
+              </p>
               <Link to="/install" className="btn btn-primary btn-lg">
                 {t("Install a new gate")}
               </Link>
@@ -77,7 +78,9 @@ export default function InstallerHome() {
         <section className="stack" aria-labelledby="handed-over">
           <h2 id="handed-over">{t("Handed over")}</h2>
           <p className="muted small">
-            {t("You keep the gate's settings for servicing; residents, PINs and history are the building's.")}
+            {t(
+              "You keep the gate's settings for servicing; residents, PINs and history are the building's.",
+            )}
           </p>
           <ul className="group" role="list">
             {done.map((d) => (
