@@ -57,22 +57,22 @@ function AuditTable({ rows }) {
   const t = useT();
   return (
     <div className="table-wrap">
-      <table className="data-table">
+      <table className="data-table cards">
         <thead>
           <tr>
+            <th>{t("Action")}</th>
             <th>{t("When")}</th>
             <th>{t("Who")}</th>
-            <th>{t("Action")}</th>
             <th>{t("Target")}</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((a) => (
             <tr key={a.id}>
-              <td>{when(a.createdAt)}</td>
-              <td>{a.user?.email ?? t("System")}</td>
-              <td>{t(a.action)}</td>
-              <td className="mono">{a.target ?? "—"}</td>
+              <td className="cell-title" data-label={t("Action")}>{t(a.action)}</td>
+              <td data-label={t("When")}>{when(a.createdAt)}</td>
+              <td data-label={t("Who")}>{a.user?.email ?? t("System")}</td>
+              <td data-label={t("Target")} className="mono">{a.target ?? "—"}</td>
             </tr>
           ))}
         </tbody>
@@ -169,7 +169,7 @@ export function AdminGates() {
       <Loading q={res} />
       {res.data && (
         <div className="table-wrap">
-          <table className="data-table">
+          <table className="data-table cards">
             <thead>
               <tr>
                 <th>{t("Gate")}</th>
@@ -183,19 +183,19 @@ export function AdminGates() {
             <tbody>
               {res.data.map((g) => (
                 <tr key={g.id}>
-                  <td>
+                  <td className="cell-title" data-label={t("Gate")}>
                     <Link to={`/admin/gates/${g.id}`}>
                       {g.name ?? t("Unclaimed")}
                     </Link>
                     <div className="muted small mono">{g.uid}</div>
                   </td>
-                  <td>
+                  <td className="cell-end" data-label={t("Status")}>
                     <GateState g={g} />
                   </td>
-                  <td>{g.owners.map((o) => o.email).join(", ") || "—"}</td>
-                  <td>{g.people}</td>
-                  <td>{g.firmware ? `v${g.firmware}` : "—"}</td>
-                  <td>{g.batch ?? "—"}</td>
+                  <td data-label={t("Building mgmt")}>{g.owners.map((o) => o.email).join(", ") || "—"}</td>
+                  <td data-label={t("People")}>{g.people}</td>
+                  <td data-label={t("Firmware")}>{g.firmware ? `v${g.firmware}` : "—"}</td>
+                  <td data-label={t("Batch")}>{g.batch ?? "—"}</td>
                 </tr>
               ))}
               {!res.data.length && (
@@ -252,7 +252,7 @@ export function AdminInventory() {
       <Loading q={unclaimed} />
       {unclaimed.data && (
         <div className="table-wrap">
-          <table className="data-table">
+          <table className="data-table cards">
             <thead>
               <tr>
                 <th>{t("Gate id")}</th>
@@ -264,12 +264,12 @@ export function AdminInventory() {
             <tbody>
               {unclaimed.data.map((g) => (
                 <tr key={g.id}>
-                  <td className="mono">
+                  <td data-label={t("Gate id")} className="mono cell-title">
                     <Link to={`/admin/gates/${g.id}`}>{g.uid}</Link>
                   </td>
-                  <td>{g.batch ?? "—"}</td>
-                  <td>{when(g.createdAt)}</td>
-                  <td>
+                  <td data-label={t("Batch")}>{g.batch ?? "—"}</td>
+                  <td data-label={t("Registered")}>{when(g.createdAt)}</td>
+                  <td className="cell-end" data-label={t("Status")}>
                     <GateState g={g} />
                   </td>
                 </tr>
@@ -453,7 +453,7 @@ export function AdminUsers() {
       <Loading q={res} />
       {res.data && (
         <div className="table-wrap">
-          <table className="data-table">
+          <table className="data-table cards">
             <thead>
               <tr>
                 <th>{t("Name")}</th>
@@ -461,21 +461,22 @@ export function AdminUsers() {
                 <th>{t("Manages")}</th>
                 <th>{t("Resident of")}</th>
                 <th>{t("Joined")}</th>
+                <th>{t("Account")}</th>
               </tr>
             </thead>
             <tbody>
               {res.data.map((u) => (
                 <tr key={u.id}>
-                  <td>
-                    {u.name}{" "}
-                    {u.role === "ADMIN" && (
-                      <span className="pill">{t("Admin")}</span>
-                    )}
+                  <td className="cell-title" data-label={t("Name")}>
+                    <Link to={`/admin/users/${u.id}`}>{u.name}</Link>
                   </td>
-                  <td>{u.email}</td>
-                  <td>{u.manages}</td>
-                  <td>{u.resident}</td>
-                  <td>{when(u.createdAt)}</td>
+                  <td data-label={t("Email")}>{u.email}</td>
+                  <td data-label={t("Manages")}>{u.manages}</td>
+                  <td data-label={t("Resident of")}>{u.resident}</td>
+                  <td data-label={t("Joined")}>{when(u.createdAt)}</td>
+                  <td className="cell-end" data-label={t("Account")}>
+                    {t(ACCOUNT[u.role] ?? u.role)}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -487,12 +488,14 @@ export function AdminUsers() {
   );
 }
 
+const ACCOUNT = { USER: "Regular", INSTALLER: "Installer", ADMIN: "Admin" };
+
 function AddUser({ open, onClose }) {
   const t = useT();
-  const [form, setForm] = useState({ name: "", email: "" });
+  const [form, setForm] = useState({ name: "", email: "", role: "USER" });
   const [add, state] = useAddAdminUserMutation();
   const close = () => {
-    setForm({ name: "", email: "" });
+    setForm({ name: "", email: "", role: "USER" });
     state.reset();
     onClose();
   };
@@ -545,6 +548,16 @@ function AddUser({ open, onClose }) {
               required
               maxLength={191}
             />
+          </label>
+          <label className="field">
+            {t("Account type")}
+            <select
+              value={form.role}
+              onChange={(e) => setForm({ ...form, role: e.target.value })}
+            >
+              <option value="USER">{t("Regular")}</option>
+              <option value="INSTALLER">{t("Installer")}</option>
+            </select>
           </label>
           {state.error && (
             <p className="error" role="alert">

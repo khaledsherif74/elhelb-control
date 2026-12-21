@@ -229,7 +229,7 @@ button {
   flex: 1;
   min-width: 0;
 }
-.set-row input:not(.switch),
+.set-row input:not(.switch, .tick),
 .set-row select {
   border: 0;
   background: transparent;
@@ -255,7 +255,7 @@ button {
 [dir="rtl"] .set-row select {
   background-position: left center;
 }
-.set-row input:not(.switch):focus {
+.set-row input:not(.switch, .tick):focus {
   color: var(--primary);
 }
 .alarm-text {
@@ -1760,37 +1760,112 @@ button {
   color: var(--text-2);
 }
 
-/* Admin console */
-.admin-layout {
-  display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
-  gap: 24px;
-  align-items: start;
-}
-.admin-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+/* Admin console: its own top bar (kept on phones, links scroll sideways) */
+/* Dark in both themes, with an ADMIN tag, so the console never looks like the app */
+.admin-topnav {
   position: sticky;
-  top: 76px;
+  top: 0;
+  z-index: 20;
+  background: #0f172a;
+  color: #fff;
+  border-bottom: 0.5px solid #1e293b;
+  --text: #fff;
+  --text-2: #cbd5e1;
+  --fill: rgba(255, 255, 255, 0.08);
 }
-.admin-nav .group-title {
-  margin: 0 12px 8px;
+.admin-topnav .brand {
+  color: #fff;
+  white-space: nowrap;
 }
-.admin-nav a {
-  padding: 9px 12px;
+.admin-topnav .brand-mark {
+  background: #fff;
+  color: #0f172a;
+}
+.admin-tag {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  background: #f59e0b;
+  color: #111;
+  border-radius: 6px;
+  padding: 2px 6px;
+}
+.admin-links a.active {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #fff !important;
+}
+.admin-topnav-end .btn-outline {
+  background: transparent;
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.admin-topnav-inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 32px;
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.admin-links {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.admin-links::-webkit-scrollbar {
+  display: none;
+}
+.admin-links a {
+  flex-shrink: 0;
+  padding: 8px 12px;
   border-radius: var(--radius-ctl);
   color: var(--text-2);
   text-decoration: none;
   font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
 }
-.admin-nav a:hover {
-  background: var(--card);
+.admin-links a:hover {
+  background: var(--fill);
 }
-.admin-nav a.active {
+.admin-links a.active {
   background: var(--primary-soft);
   color: var(--primary);
   font-weight: 600;
+}
+.admin-topnav-end {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.admin-topnav-end .avatar {
+  text-decoration: none;
+}
+@media (max-width: 900px) {
+  .admin-topnav-inner {
+    flex-wrap: wrap;
+    padding: 8px 16px 0;
+    gap: 8px 12px;
+  }
+  .admin-topnav-inner > .brand {
+    flex: 1;
+    height: 44px;
+  }
+  .admin-links {
+    order: 3;
+    flex-basis: 100%;
+    margin: 0 -16px;
+    padding: 0 16px 8px;
+    /* fades at the edge so it's clear more links scroll into view */
+    mask-image: linear-gradient(90deg, #000 85%, transparent);
+  }
+  .admin-tag {
+    margin-inline-end: auto;
+  }
 }
 .admin-main h1 {
   font-size: 26px;
@@ -1906,31 +1981,51 @@ textarea {
   color: var(--text);
   resize: vertical;
 }
-@media (max-width: 760px) {
-  .admin-layout {
-    grid-template-columns: 1fr;
-  }
-  .admin-nav {
-    position: static;
-    flex-direction: row;
-    overflow-x: auto;
-  }
-  .admin-nav .group-title {
-    display: none;
-  }
-}
 
 /* v28: connection pills on the gate page */
 .dot-wait {
   background: var(--unlocked-fg);
 }
-.status-pills {
+.gate-title {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.status-tiles {
+  display: flex;
   gap: 8px;
-  margin: 6px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
+  flex-shrink: 0;
+}
+.status-tile {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--divider);
+  background: var(--card);
+  color: var(--muted);
+}
+.status-tile.tile-on {
+  background: var(--closed-bg);
+  border-color: color-mix(in srgb, var(--primary) 25%, transparent);
+  color: var(--primary);
+}
+.status-tile.tile-wait {
+  background: var(--unlocked-bg);
+  color: var(--unlocked-fg);
+}
+.status-tile.tile-off {
+  opacity: 0.55;
+}
+.status-tile.tile-bad {
+  background: color-mix(in srgb, var(--danger) 14%, var(--card));
+  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+  color: var(--danger);
 }
 .matrix select {
   height: 30px;
@@ -1947,3 +2042,506 @@ textarea {
 .tone-door-open { color: var(--open-fg); }
 .tone-door-long { color: var(--long-fg); }
 .tone-door-offline { color: var(--offline-fg); }
+
+/* Admin gate page */
+.admin-gate-head {
+  align-items: flex-start;
+}
+/* Control: the gate card, with quick facts beside it on wide screens */
+.admin-control {
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.facts h3 {
+  font-size: 15px;
+  margin: 0 0 10px;
+}
+.facts dl {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+}
+.facts dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.facts dt {
+  color: var(--muted);
+}
+.facts dd {
+  margin: 0;
+  font-weight: 500;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1000px) {
+  .admin-control {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .admin-control > :first-child {
+    grid-column: 1 / -1;
+    max-width: 440px;
+  }
+}
+@media (max-width: 640px) {
+  .admin-control {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Settings: section list on the left (desktop), one Save that stays in view */
+.admin-settings {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.section-nav {
+  position: sticky;
+  top: 140px;
+  display: flex;
+  flex-direction: column;
+  background: var(--card);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+.section-nav button {
+  text-align: start;
+  background: none;
+  border: 0;
+  border-bottom: 0.5px solid var(--divider);
+  padding: 11px 14px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+}
+.section-nav button:last-child {
+  border-bottom: 0;
+}
+.section-nav button:hover {
+  background: var(--fill);
+}
+.admin-settings .group-form > .btn-primary {
+  position: sticky;
+  bottom: 12px;
+  z-index: 2;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+@media (max-width: 900px) {
+  .admin-settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .section-nav {
+    display: none;
+  }
+}
+/* Details: facts on the left, danger zone on the right; the danger actions side by side */
+.details-row {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.danger-zone {
+  border: 1px solid color-mix(in srgb, var(--danger, #d70015) 35%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.danger-zone h3 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--danger, #d70015);
+}
+.danger-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+}
+.danger-items > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--fill);
+}
+.danger-items .btn {
+  margin-top: 8px;
+  align-self: flex-start;
+}
+@media (max-width: 800px) {
+  .details-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 420px) {
+  .admin-topnav .brand-name {
+    display: none;
+  }
+}
+/* Five tabs: sized to their labels, scrolling sideways when the screen is narrow */
+.tabs-scroll {
+  grid-auto-columns: max-content;
+  max-width: 100%;
+  width: fit-content;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs-scroll button {
+  white-space: nowrap;
+}
+
+/* Installer: My sites and the setup guide */
+.site-row {
+  text-decoration: none;
+  color: inherit;
+}
+.install {
+  max-width: 640px;
+}
+.install-progress {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.install-progress li {
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--fill);
+}
+.install-progress li.done {
+  background: var(--primary);
+}
+.install-progress li.now {
+  background: color-mix(in srgb, var(--primary) 45%, var(--fill));
+}
+.install-nav {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.install-nav .btn-primary {
+  margin-inline-start: auto;
+  min-width: 140px;
+}
+.yes-no {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.yes-no legend {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.steps-text {
+  margin: 0;
+  padding-inline-start: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Admin tables become list rows on phones: title and status on top, the rest in one muted line */
+@media (max-width: 640px) {
+  .data-table.cards thead {
+    display: none;
+  }
+  .data-table.cards tr {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 10px;
+    row-gap: 2px;
+    padding: 12px 14px;
+    border-bottom: 0.5px solid var(--divider);
+  }
+  .data-table.cards tr:last-child {
+    border-bottom: 0;
+  }
+  .data-table.cards td {
+    order: 2;
+    display: inline;
+    padding: 0;
+    border: 0;
+    color: var(--muted);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+  .data-table.cards td::before {
+    content: attr(data-label) " ";
+    color: var(--muted);
+    opacity: 0.75;
+  }
+  .data-table.cards td.cell-title {
+    order: 0;
+    flex: 1 0 calc(100% - 140px);
+    min-width: 0;
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .data-table.cards td.cell-end {
+    order: 1;
+    flex: 0 0 auto;
+    margin-inline-start: auto;
+    color: var(--text);
+  }
+  .data-table.cards td.cell-title::before,
+  .data-table.cards td.cell-end::before,
+  .data-table.cards td[colspan]::before {
+    content: none;
+  }
+  .data-table.cards td.cell-title a {
+    color: inherit;
+    text-decoration: none;
+  }
+  /* the whole row opens the item */
+  .data-table.cards td.cell-title a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .chips {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+}
+/* Wide tables (roles, firmware) scroll sideways with the first column pinned */
+.matrix th:first-child,
+.matrix td:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: var(--card);
+}
+.admin-topnav-end .btn {
+  text-decoration: none;
+}
+
+/* Admin user page: a gate row wraps its controls on narrow screens */
+.user-gate {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Tabs that scroll sideways fade at the edge on phones, so hidden tabs are noticed */
+@media (max-width: 640px) {
+  .tabs-scroll {
+    mask-image: linear-gradient(90deg, #000 88%, transparent);
+  }
+}
+
+/* Install guide: round checkmarks for the checklist (not settings switches) */
+.check-row {
+  justify-content: flex-start;
+  gap: 12px;
+  cursor: pointer;
+}
+.tick {
+  appearance: none;
+  -webkit-appearance: none;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  border-radius: 50%;
+  border: 2px solid var(--text-3, #9ca3af);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.tick:checked {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.tick:checked::after {
+  content: "";
+  width: 6px;
+  height: 11px;
+  border: solid #fff;
+  border-width: 0 2.5px 2.5px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+.tick:focus-visible {
+  outline: 3px solid var(--primary-ring);
+  outline-offset: 2px;
+}
+/* Yes turns green, No turns red */
+.yes-no .opt-yes:has(input:checked) {
+  background: var(--ok-soft);
+  color: var(--ok-text);
+  box-shadow: inset 0 0 0 1.5px var(--ok);
+}
+.yes-no .opt-no:has(input:checked) {
+  background: color-mix(in srgb, var(--danger) 14%, var(--card));
+  color: var(--danger);
+  box-shadow: inset 0 0 0 1.5px var(--danger);
+}
+.fix-tip {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--danger) 12%, var(--card));
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.45;
+}
+/* Back / Next with the reason Next is off; a bottom bar on phones */
+.install-nav {
+  align-items: center;
+}
+.install-why {
+  flex: 1;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.install-why + .btn-primary {
+  margin-inline-start: 0;
+}
+@media (max-width: 640px) {
+  .install-nav {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    margin: 0 -16px;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    background: var(--card);
+    border-top: 0.5px solid var(--divider);
+  }
+  .install-nav .btn-primary {
+    min-width: 110px;
+  }
+}
+/* Claim step: where the button is */
+.claim-picture {
+  position: relative;
+  height: 110px;
+  border-radius: 14px;
+  background: var(--primary-soft);
+  display: grid;
+  place-items: center;
+}
+.claim-box {
+  position: relative;
+  width: 88px;
+  height: 60px;
+  border-radius: 10px;
+  background: var(--card);
+  border: 2px solid color-mix(in srgb, var(--primary) 30%, transparent);
+}
+.claim-button {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary) 20%, transparent);
+}
+.claim-label {
+  position: absolute;
+  right: 16px;
+  top: 14px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--card);
+  border-radius: 6px;
+  padding: 2px 6px;
+}
+/* Handover: a real finish */
+.handover-done {
+  text-align: center;
+}
+.handover-done .group {
+  text-align: start;
+}
+.handover-done h2 {
+  margin: 0;
+}
+.done-mark {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: var(--ok-soft);
+  color: var(--ok-text);
+  display: grid;
+  place-items: center;
+  font-size: 30px;
+  font-weight: 700;
+}
+/* My sites: empty state with the main action in the middle */
+.empty-state {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 32px 20px;
+}
+.empty-state h3 {
+  margin: 6px 0 0;
+  font-size: 17px;
+}
+.empty-state .btn {
+  margin-top: 12px;
+  width: 100%;
+  max-width: 320px;
+  text-decoration: none;
+}
+.empty-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  display: grid;
+  place-items: center;
+}
+.page-head .btn {
+  text-decoration: none;
+}
+@media (max-width: 640px) {
+  .page-head > .btn {
+    width: 100%;
+  }
+}
+/* Inside a card the selected choice is the card's own colour, so mark it with a ring */
+.card :where(.segmented-item:has(input:checked)) {
+  box-shadow: inset 0 0 0 1.5px var(--primary);
+}
+.handover-done .set-row {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.handover-done .set-row .mono {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .set-row.user-gate > .alarm-text {
+    flex: 1 1 100%;
+  }
+  .user-gate > .row-actions {
+    flex-wrap: wrap;
+  }
+}
+.set-row.user-gate select {
+  width: auto;
+  max-width: none;
+}

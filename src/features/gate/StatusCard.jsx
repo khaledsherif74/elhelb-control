@@ -25,7 +25,7 @@ function BluetoothOpen({ device }) {
     text: "",
     bad: false,
   });
-  if (!device.gateId || !device.rules?.features?.ble || !bleSupported())
+  if (device.adminView || !device.gateId || !device.rules?.features?.ble || !bleSupported())
     return null;
 
   const finish = (next) => {
@@ -169,8 +169,8 @@ const TITLE = {
   unknown: "Checking…",
 };
 
-const DOT = { on: "dot-on", wait: "dot-wait", off: "dot-off" };
-const STATE_TEXT = { on: "On", wait: "Checking…", off: "Off" };
+const STATE_TEXT = { on: "On", wait: "Checking…", off: "Off", bad: "Tamper" };
+const KEYPAD_TEXT = { on: "Online", off: "Offline", bad: "Tamper" };
 
 export function StatusIcons({ device }) {
   const t = useT();
@@ -189,18 +189,32 @@ export function StatusIcons({ device }) {
         ? "wait"
         : "off"
     : null;
+  // Keypad link: blue online, grey offline, red tamper (like the gate's own header icon).
+  const keypad = device.keypad
+    ? device.keypad.tamper
+      ? "bad"
+      : device.keypad.online
+        ? "on"
+        : "off"
+    : null;
   const items = [
-    ["Cloud", cloud],
-    ["Bluetooth", ble],
+    ["Keypad", keypad, "M5 4h14v16H5zM9 8h.01M12 8h.01M15 8h.01M9 12h.01M12 12h.01M15 12h.01M9 16h6", KEYPAD_TEXT],
+    ["Cloud", cloud, "M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"],
+    ["Bluetooth", ble, "m7 7 10 10-5 5V2l5 5L7 17"],
   ].filter(([, s]) => s);
   if (!items.length) return null;
   return (
-    <ul className="status-pills" role="list" aria-label={t("Connections")}>
-      {items.map(([name, s]) => (
-        <li key={name} className="pill">
-          <span className={`dot ${DOT[s]}`} aria-hidden="true" />
-          {t(name)}
-          <span className="sr-only"> {t(STATE_TEXT[s])}</span>
+    <ul className="status-tiles" role="list" aria-label={t("Connections")}>
+      {items.map(([name, s, d, text = STATE_TEXT]) => (
+        <li
+          key={name}
+          className={`status-tile tile-${s}`}
+          title={`${t(name)}: ${t(text[s])}`}
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d={d} />
+          </svg>
+          <span className="sr-only">{t(name)} {t(text[s])}</span>
         </li>
       ))}
     </ul>
@@ -227,7 +241,10 @@ export function GateHeader({ device }) {
         </svg>
         {t("Devices")}
       </Link>
-      <h1>{device.name}</h1>
+      <div className="gate-title">
+        <h1>{device.name}</h1>
+        <StatusIcons device={device} />
+      </div>
       <span className="muted">
         {[
           device.location?.name,
@@ -237,7 +254,6 @@ export function GateHeader({ device }) {
           .filter(Boolean)
           .join(" · ")}
       </span>
-      <StatusIcons device={device} />
     </div>
   );
 }

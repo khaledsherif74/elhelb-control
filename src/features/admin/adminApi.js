@@ -57,6 +57,52 @@ const adminApi = api
         query: (body) => ({ url: "/admin/gates/batch", method: "POST", body }),
         invalidatesTags: ["AdminGate", "Audit"],
       }),
+      setUserRole: b.mutation({
+        query: ({ id, role }) => ({
+          url: `/admin/users/${id}`,
+          method: "PATCH",
+          body: { role },
+        }),
+        invalidatesTags: ["AdminUser", "Audit"],
+      }),
+      getAdminUser: b.query({
+        query: (id) => `/admin/users/${id}`,
+        providesTags: ["AdminUser"],
+      }),
+      updateAdminUser: b.mutation({
+        query: ({ id, ...body }) => ({
+          url: `/admin/users/${id}`,
+          method: "PATCH",
+          body,
+        }),
+        invalidatesTags: ["AdminUser", "Audit"],
+      }),
+      resetUserPassword: b.mutation({
+        query: (id) => ({
+          url: `/admin/users/${id}/reset-password`,
+          method: "POST",
+        }),
+        invalidatesTags: ["Audit"],
+      }),
+      signOutUser: b.mutation({
+        query: (id) => ({ url: `/admin/users/${id}/sign-out`, method: "POST" }),
+        invalidatesTags: ["Audit"],
+      }),
+      removeUserAccess: b.mutation({
+        query: ({ id, deviceId }) => ({
+          url: `/admin/users/${id}/gates/${deviceId}`,
+          method: "DELETE",
+        }),
+        invalidatesTags: ["AdminUser", "AdminGate", "Audit"],
+      }),
+      deleteAdminUser: b.mutation({
+        query: ({ id, confirm }) => ({
+          url: `/admin/users/${id}`,
+          method: "DELETE",
+          body: { confirm },
+        }),
+        invalidatesTags: ["AdminUser", "AdminGate", "Audit"],
+      }),
       getAdminUsers: b.query({
         query: (params = {}) => ({ url: "/admin/users", params }),
         providesTags: ["AdminUser"],
@@ -87,7 +133,7 @@ const adminApi = api
           method: "PATCH",
           body,
         }),
-        invalidatesTags: ["AdminGate", "Audit"],
+        invalidatesTags: ["AdminGate", "AdminUser", "Audit"],
       }),
     }),
   });
@@ -105,6 +151,13 @@ export const {
   useRegisterBatchMutation,
   useGetAdminUsersQuery,
   useAddAdminUserMutation,
+  useSetUserRoleMutation,
+  useGetAdminUserQuery,
+  useUpdateAdminUserMutation,
+  useResetUserPasswordMutation,
+  useSignOutUserMutation,
+  useRemoveUserAccessMutation,
+  useDeleteAdminUserMutation,
   useGetFirmwareQuery,
   useGetAuditQuery,
   useGetPermissionsQuery,

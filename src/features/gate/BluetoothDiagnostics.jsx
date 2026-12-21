@@ -9,7 +9,6 @@ import {
 import { useGetMeQuery } from "../auth/authApi";
 import NotFound from "../../pages/NotFound";
 
-// Shows the saved pass key in clear: our admins only (Bluetooth testing).
 export default function BluetoothDiagnostics() {
   const { data: me, isLoading } = useGetMeQuery();
   if (isLoading) return null;

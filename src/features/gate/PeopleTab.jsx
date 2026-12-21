@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { flatProps } from "./ResidentDialog";
 import {
   useAddMemberMutation,
   useGetMembersQuery,
@@ -220,7 +221,7 @@ export default function PeopleTab({ device }) {
                 value={form.flat}
                 onChange={(e) => setForm({ ...form, flat: e.target.value })}
                 required={needsFlat}
-                maxLength={10}
+                {...flatProps(device, t)}
                 disabled={
                   scopeOf(device, "createRenter") === "own" &&
                   form.kind === "renter"

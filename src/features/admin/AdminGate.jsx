@@ -1,23 +1,26 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Dialog from "../../components/Dialog";
 import { Link, useParams } from "react-router";
 import { errorMessage } from "../../app/api";
 import { confirmAction, promptText } from "../../components/AskHost";
-import { describeEntry } from "../devices/statusLook";
 import { useT } from "../../i18n";
 import {
   useGateActionMutation,
   useGetAdminGateQuery,
-  useGetAdminLogQuery,
-  useGetAdminResidentsQuery,
   useGetAdminSettingsQuery,
   useSetGateKeyMutation,
   useSetPersonMutation,
   useUpdateAdminSettingsMutation,
 } from "./adminApi";
 import { GateState, Loading, when } from "./AdminPages";
+import { useGetDeviceQuery } from "../gate/gateApi";
+import StatusCard, { GateWarnings } from "../gate/StatusCard";
+import PeopleTab from "../gate/PeopleTab";
+import GuestPins from "../gate/GuestPins";
+import Residents from "../gate/Residents";
+import HistoryTab from "../gate/HistoryTab";
+import KeypadSettings from "../settings/KeypadSettings";
 
-const TABS = ["Details", "Residents", "History", "Installer settings"];
 const ROLE = {
   OWNER: "Building mgmt",
   MEMBER: "Resident",
@@ -29,8 +32,19 @@ export default function AdminGate() {
   const t = useT();
   const id = Number(useParams().id);
   const q = useGetAdminGateQuery(id);
-  const [tab, setTab] = useState("Details");
+  const [tab, setTab] = useState(null);
   const g = q.data;
+  // A claimed gate is controlled through one of its devices, like in the app (admin rights).
+  // shortcut: polls every 5 s because live pushes go to the gate's own users, upgrade with an admin socket room.
+  const ctl = useGetDeviceQuery(g?.controlId, {
+    skip: !g?.controlId,
+    pollingInterval: 5000,
+  });
+  const device = ctl.data;
+  const TABS = device
+    ? ["Control", "Family & users", "History", "Settings", "Details"]
+    : ["Details", "Installer settings"];
+  const active = TABS.includes(tab) ? tab : TABS[0];
   return (
     <>
       <Link to="/admin/gates" className="back-text">
@@ -39,17 +53,19 @@ export default function AdminGate() {
       <Loading q={q} />
       {g && (
         <>
-          <div className="section-head">
-            <h1>{g.name ?? t("Unclaimed gate")}</h1>
+          <div className="section-head admin-gate-head">
+            <div>
+              <h1>{g.name ?? t("Unclaimed gate")}</h1>
+              <p className="muted mono small">{g.uid}</p>
+            </div>
             <GateState g={g} />
           </div>
-          <p className="muted mono">{g.uid}</p>
-          <div role="tablist" className="tabs">
+          <div role="tablist" className="tabs tabs-scroll">
             {TABS.map((name) => (
               <button
                 key={name}
                 role="tab"
-                aria-selected={tab === name}
+                aria-selected={active === name}
                 onClick={() => setTab(name)}
               >
                 {t(name)}
@@ -57,10 +73,35 @@ export default function AdminGate() {
             ))}
           </div>
           <div role="tabpanel" className="stack">
-            {tab === "Details" && <Details g={g} />}
-            {tab === "Residents" && <Residents g={g} />}
-            {tab === "History" && <History g={g} />}
-            {tab === "Installer settings" && <InstallerSettings g={g} />}
+            {active === "Control" && (
+              <>
+                <GateWarnings device={device} />
+                <div className="admin-control">
+                  <StatusCard device={device} />
+                  <Facts g={g} />
+                </div>
+              </>
+            )}
+            {active === "Family & users" && (
+              <>
+                <PeopleTab device={device} />
+                <GuestPins device={device} />
+                <Residents device={device} />
+              </>
+            )}
+            {active === "History" && <HistoryTab device={device} />}
+            {active === "Settings" && (
+              <SectionNav>
+                <KeypadSettings
+                  key={device.id}
+                  device={device}
+                  targets={[device]}
+                />
+                <InstallerSettings g={g} adminOnly />
+              </SectionNav>
+            )}
+            {active === "Details" && <Details g={g} />}
+            {active === "Installer settings" && <InstallerSettings g={g} />}
           </div>
         </>
       )}
@@ -68,7 +109,73 @@ export default function AdminGate() {
   );
 }
 
-function PersonRole({ g, p }) {
+// Quick facts beside the gate card (desktop) or under it (phone).
+function Facts({ g }) {
+  const t = useT();
+  const count = (role) => g.people.filter((p) => p.role === role);
+  const names = (role) => count(role).map((p) => p.name).join(", ") || "—";
+  const rows = [
+    ["Gate", [
+      ["Firmware", g.firmware ? `v${g.firmware}` : "—"],
+      ["Connected since", g.online ? when(g.connectedSince) : "—"],
+      ["Public address", g.publicIp ?? "—"],
+      ["Batch", g.batch ?? "—"],
+    ]],
+    ["People", [
+      ["Building mgmt", names("OWNER")],
+      ["Residents", count("MEMBER").length],
+      ["Installer", names("INSTALLER")],
+    ]],
+  ];
+  return rows.map(([title, items]) => (
+    <section key={title} className="card facts">
+      <h3>{t(title)}</h3>
+      <dl>
+        {items.map(([k, v]) => (
+          <div key={k}>
+            <dt>{t(k)}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  ));
+}
+
+// Desktop: a side list of the form's sections (its h3 titles) that scrolls to each one.
+function SectionNav({ children }) {
+  const ref = useRef(null);
+  const [titles, setTitles] = useState([]);
+  useEffect(() => {
+    const read = () =>
+      setTitles([...ref.current.querySelectorAll("h3.group-title")]);
+    read();
+    const obs = new MutationObserver(read);
+    obs.observe(ref.current, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, []);
+  return (
+    <div className="admin-settings">
+      <nav className="section-nav" aria-hidden="true">
+        {titles.map((h, i) => (
+          <button
+            key={i}
+            type="button"
+            tabIndex={-1}
+            onClick={() => h.scrollIntoView({ behavior: "smooth", block: "start" })}
+          >
+            {h.textContent}
+          </button>
+        ))}
+      </nav>
+      <div ref={ref} className="stack">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function PersonRole({ g, p }) {
   const t = useT();
   const [setPerson] = useSetPersonMutation();
   return (
@@ -145,16 +252,56 @@ function Details({ g }) {
     ["Public address", g.publicIp ?? "—"],
     ["Address on its network", g.lanIp ?? "—"],
   ];
+  const danger = [
+    g.blocked
+      ? ["Unblock gate", "It can connect and be claimed again.", "Unblock", () => act({ id: g.id, action: "unblock" }), false]
+      : ["Block gate", "Closes its cloud link.", "Block", () =>
+          run("block", t("Block this gate? Its cloud link is closed and it can't connect or be claimed until unblocked."), { confirmLabel: t("Block"), danger: true }), false],
+    ["Reset ownership", "Everyone loses access.", "Reset", () =>
+      run("reset-ownership", t("Remove everyone from this gate? Residents and PINs on the gate stay. The next person with the claim code or the button claims it."), { confirmLabel: t("Reset ownership"), danger: true }), !g.people.length],
+    ["Factory reset", "Erases residents, PINs, settings.", "Reset", factoryReset, !g.online],
+  ];
   return (
     <>
-      <ul className="group" role="list">
-        {info.map(([label, value]) => (
-          <li key={label} className="set-row">
-            <span>{t(label)}</span>
-            <span className="muted">{value}</span>
-          </li>
-        ))}
-      </ul>
+      <div className="details-row">
+        <div className="stack">
+          <ul className="group" role="list">
+            {info.map(([label, value]) => (
+              <li key={label} className="set-row">
+                <span>{t(label)}</span>
+                <span className="muted">{value}</span>
+              </li>
+            ))}
+          </ul>
+          <div>
+            <SetKey g={g} />
+          </div>
+        </div>
+        <section className="card danger-zone" aria-labelledby="danger-title">
+          <h3 id="danger-title">{t("Danger zone")}</h3>
+          <p className="muted small">{t("These can't be undone from the app.")}</p>
+          <div className="danger-items">
+            {danger.map(([title, text, label, onClick, off]) => (
+              <div key={title}>
+                <b>{t(title)}</b>
+                <span className="muted small">{t(text)}</span>
+                <button
+                  className={g.blocked && label === "Unblock" ? "btn btn-sm btn-outline" : "btn btn-sm btn-danger-outline"}
+                  disabled={state.isLoading || off}
+                  onClick={onClick}
+                >
+                  {t(label)}
+                </button>
+              </div>
+            ))}
+          </div>
+          {state.error && (
+            <p className="error" role="alert">
+              {t(errorMessage(state.error))}
+            </p>
+          )}
+        </section>
+      </div>
       <h2>{t("People")}</h2>
       <ul className="group" role="list">
         {g.people.map((p) => (
@@ -174,62 +321,6 @@ function Details({ g }) {
           </li>
         )}
       </ul>
-      <h2>{t("Actions")}</h2>
-      <div className="action-row">
-        {g.blocked ? (
-          <button
-            className="btn btn-outline"
-            disabled={state.isLoading}
-            onClick={() => act({ id: g.id, action: "unblock" })}
-          >
-            {t("Unblock")}
-          </button>
-        ) : (
-          <button
-            className="btn btn-danger-outline"
-            disabled={state.isLoading}
-            onClick={() =>
-              run(
-                "block",
-                t(
-                  "Block this gate? Its cloud link is closed and it can't connect or be claimed until unblocked.",
-                ),
-                { confirmLabel: t("Block"), danger: true },
-              )
-            }
-          >
-            {t("Block gate")}
-          </button>
-        )}
-        <button
-          className="btn btn-danger-outline"
-          disabled={state.isLoading || !g.people.length}
-          onClick={() =>
-            run(
-              "reset-ownership",
-              t(
-                "Remove everyone from this gate? Residents and PINs on the gate stay. The next person with the claim code or the button claims it.",
-              ),
-              { confirmLabel: t("Reset ownership"), danger: true },
-            )
-          }
-        >
-          {t("Reset ownership")}
-        </button>
-        <button
-          className="btn btn-danger-outline"
-          disabled={state.isLoading || !g.online}
-          onClick={factoryReset}
-        >
-          {t("Factory reset")}
-        </button>
-        <SetKey g={g} />
-      </div>
-      {state.error && (
-        <p className="error" role="alert">
-          {t(errorMessage(state.error))}
-        </p>
-      )}
     </>
   );
 }
@@ -320,100 +411,27 @@ function Offline({ g, children }) {
   return children;
 }
 
-function Residents({ g }) {
-  return (
-    <Offline g={g}>
-      <ResidentsList g={g} />
-    </Offline>
-  );
-}
-function ResidentsList({ g }) {
+// adminOnly: on a claimed gate the relay and door settings are in the main form; only Show PINs is left here.
+function InstallerSettings({ g, adminOnly = false }) {
   const t = useT();
-  const q = useGetAdminResidentsQuery(g.id);
-  const residents = q.data?.residents ?? [];
-  return (
-    <>
-      <p className="muted">
-        {t("PIN digits show when Show PINs is on in the installer settings.")}
-      </p>
-      <Loading q={q} />
-      {q.data && (
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>{t("Flat")}</th>
-                <th>{t("Name")}</th>
-                <th>{t("PINs and cards")}</th>
-                <th>{t("Status")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {residents.map((r) => (
-                <tr key={r.id}>
-                  <td>{r.flat}</td>
-                  <td>{r.name}</td>
-                  <td className="mono">
-                    {r.credentials
-                      .map(
-                        (c) =>
-                          `${c.type === "card" ? t("Card") : t("PIN")} ${c.value}`,
-                      )
-                      .join(" · ") || "—"}
-                  </td>
-                  <td>{r.blocked ? t("Blocked") : t("Active")}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </>
-  );
-}
-
-function History({ g }) {
   return (
     <Offline g={g}>
-      <HistoryList g={g} />
-    </Offline>
-  );
-}
-function HistoryList({ g }) {
-  const t = useT();
-  const q = useGetAdminLogQuery(g.id);
-  return (
-    <>
-      <Loading q={q} />
-      {q.data && (
-        <ul className="group" role="list">
-          {q.data.map((e) => (
-            <li key={e.id} className="set-row">
-              <span>{describeEntry(e, t)}</span>
-              <span className="muted small">{when(e.time)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
-  );
-}
-
-function InstallerSettings({ g }) {
-  return (
-    <Offline g={g}>
-      <InstallerForm g={g} />
+      {adminOnly && <h3 className="group-title">{t("Admin only")}</h3>}
+      <InstallerForm g={g} adminOnly={adminOnly} />
     </Offline>
   );
 }
 
-function InstallerForm({ g }) {
+function InstallerForm({ g, adminOnly }) {
   const t = useT();
   const q = useGetAdminSettingsQuery(g.id);
   const [save, state] = useUpdateAdminSettingsMutation();
   const [changes, setChanges] = useState({});
   const s = q.data && { ...q.data, ...changes };
-  const set = (k, v) => setChanges({ ...changes, [k]: v });
+  const set = (k, v) =>
+    adminOnly
+      ? save({ id: g.id, [k]: v }).unwrap().then(() => q.refetch(), () => {})
+      : setChanges({ ...changes, [k]: v });
   const toggle = (k, label) => (
     <label className="set-row">
       <span>{t(label)}</span>
@@ -443,35 +461,40 @@ function InstallerForm({ g }) {
           }}
         >
           <div className="group">
-            <label className="set-row">
-              <span>{t("Pulse length (ms)")}</span>
-              <input
-                type="number"
-                min={100}
-                max={10000}
-                step={50}
-                value={s.pulseMs ?? ""}
-                onChange={(e) => set("pulseMs", Number(e.target.value))}
-              />
-            </label>
-            {s.latchOn !== undefined && toggle("latchOn", "Latch relay mode")}
-            {s.latchOn !== undefined && (
-              <label className="set-row">
-                <span>{t("Held open for")}</span>
-                <select
-                  value={s.latchS}
-                  onChange={(e) => set("latchS", Number(e.target.value))}
-                >
-                  {[3, 5, 8, 10].map((n) => (
-                    <option key={n} value={n}>
-                      {t("{n} s", { n })}
-                    </option>
-                  ))}
-                </select>
-              </label>
+            {!adminOnly && (
+              <>
+                <label className="set-row">
+                  <span>{t("Pulse length (ms)")}</span>
+                  <input
+                    type="number"
+                    min={100}
+                    max={10000}
+                    step={50}
+                    value={s.pulseMs ?? ""}
+                    onChange={(e) => set("pulseMs", Number(e.target.value))}
+                  />
+                </label>
+                {s.latchOn !== undefined &&
+                  toggle("latchOn", "Latch relay mode")}
+                {s.latchOn !== undefined && (
+                  <label className="set-row">
+                    <span>{t("Held open for")}</span>
+                    <select
+                      value={s.latchS}
+                      onChange={(e) => set("latchS", Number(e.target.value))}
+                    >
+                      {[3, 5, 8, 10].map((n) => (
+                        <option key={n} value={n}>
+                          {t("{n} s", { n })}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {toggle("doorSensor", "Door sensor fitted")}
+                {toggle("exitOpens", "Exit button opens")}
+              </>
             )}
-            {toggle("doorSensor", "Door sensor fitted")}
-            {toggle("exitOpens", "Exit button opens")}
             {toggle("showPins", "Show PINs to admins")}
           </div>
           <p className="group-foot">
@@ -484,12 +507,14 @@ function InstallerForm({ g }) {
               {t(errorMessage(state.error))}
             </p>
           )}
-          <button
-            className="btn btn-primary"
-            disabled={!Object.keys(changes).length || state.isLoading}
-          >
-            {state.isLoading ? t("Saving…") : t("Save")}
-          </button>
+          {!adminOnly && (
+            <button
+              className="btn btn-primary"
+              disabled={!Object.keys(changes).length || state.isLoading}
+            >
+              {state.isLoading ? t("Saving…") : t("Save")}
+            </button>
+          )}
         </form>
       )}
     </>

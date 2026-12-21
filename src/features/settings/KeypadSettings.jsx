@@ -34,6 +34,9 @@ const ALARMS = [
   ],
 ];
 const KEYS = [
+  "keyUse",
+  "exitMinMs",
+  "exitPulseMs",
   "lockAfter",
   "lockFirstMin",
   "lockMaxMin",
@@ -45,6 +48,10 @@ const KEYS = [
   "quietFrom",
   "quietTo",
   "duressReverse",
+  "pulseMs",
+  "doorSensor",
+  "latchOn",
+  "latchS",
 ];
 
 function AppLoginRow({ device }) {
@@ -243,7 +250,11 @@ export default function KeypadSettings({ device, targets }) {
     setStatus(null);
     setForm({ ...form, [k]: v });
   };
-  const installerOnly = !!device.rules?.features?.installerSettings;
+  // v27.2+: relay, latch, door sensor and exit button belong to the installer (and admins).
+  const installerFirmware = !!device.rules?.features?.installerSettings;
+  const installerHere =
+    installerFirmware && (device.role === "INSTALLER" || !!device.adminView);
+  const installerOnly = installerFirmware && !installerHere;
   const fixedSecurity = !!device.rules?.features?.fixedSecurity;
   const num = (k) => ({
     type: "number",
@@ -331,7 +342,7 @@ export default function KeypadSettings({ device, targets }) {
       onSubmit={save}
       aria-label={t("Gate settings")}
     >
-      {single && (
+      {single && !device.adminView && (
         <>
           <h3 className="group-title">{t("Details")}</h3>
           <div className="group">
@@ -463,6 +474,35 @@ export default function KeypadSettings({ device, targets }) {
                   <h3 className="group-title">
                     {t("Gate relay and door sensor")}
                   </h3>
+                  {installerHere ? (
+                    <div className="group">
+                      {form.latchOn !== undefined &&
+                        sw("latchOn", "Latch relay mode")}
+                      {form.latchOn
+                        ? row(
+                            "Held open for",
+                            <select
+                              value={form.latchS}
+                              onChange={(e) => set("latchS", Number(e.target.value))}
+                            >
+                              {[3, 5, 8, 10].map((n) => (
+                                <option key={n} value={n}>
+                                  {t("{s} s", { s: n })}
+                                </option>
+                              ))}
+                            </select>,
+                          )
+                        : form.pulseMs !== undefined &&
+                          row(
+                            "Open pulse (ms)",
+                            <input {...num("pulseMs")} min="100" max="10000" step="100" />,
+                          )}
+                      {form.doorSensor !== undefined &&
+                        sw("doorSensor", "Door sensor connected")}
+                      {form.keyUse !== undefined &&
+                        sw("keyUse", "Will anyone open this door with a key?")}
+                    </div>
+                  ) : (
                   <div className="group">
                     {form.latchOn
                       ? row(
@@ -491,9 +531,21 @@ export default function KeypadSettings({ device, targets }) {
                           tabIndex={-1}
                         />,
                       )}
+                    {form.keyUse !== undefined &&
+                      row(
+                        "Will anyone open this door with a key?",
+                        <input
+                          value={form.keyUse ? t("Yes") : t("No")}
+                          readOnly
+                          tabIndex={-1}
+                        />,
+                      )}
                   </div>
+                  )}
                   <p className="group-foot">
-                    {installerOnly
+                    {installerHere
+                      ? t("With the door sensor off, door alarms are off too.")
+                      : installerOnly
                       ? t(
                           "Set by the installer. With the door sensor off, door alarms are off too.",
                         )
@@ -520,6 +572,16 @@ export default function KeypadSettings({ device, targets }) {
                       "Wait between openings (ms)",
                       <input value={form.exitWaitMs} readOnly tabIndex={-1} />,
                     )}
+                    {form.exitMinMs !== undefined &&
+                      row(
+                        "Shortest press that counts (ms)",
+                        <input value={form.exitMinMs} readOnly tabIndex={-1} />,
+                      )}
+                    {form.exitPulseMs !== undefined &&
+                      row(
+                        "Exit relay time (ms)",
+                        <input value={form.exitPulseMs || t("Same as the lock")} readOnly tabIndex={-1} />,
+                      )}
                   </>
                 ) : (
                   <>
@@ -533,6 +595,16 @@ export default function KeypadSettings({ device, targets }) {
                         step="100"
                       />,
                     )}
+                    {form.exitMinMs !== undefined &&
+                      row(
+                        "Shortest press that counts (ms)",
+                        <input {...num("exitMinMs")} min="10" max="500" step="5" />,
+                      )}
+                    {form.exitPulseMs !== undefined &&
+                      row(
+                        "Exit relay time (ms, 0 = same as the lock)",
+                        <input {...num("exitPulseMs")} min="0" max="10000" step="100" />,
+                      )}
                   </>
                 )}
               </div>
@@ -591,7 +663,11 @@ export default function KeypadSettings({ device, targets }) {
                     <li key={a.id} className="set-row alarm-row">
                       <span className="alarm-text">
                         <span>{t(name)}</span>
-                        <span className="muted small">{t(what)}</span>
+                        <span className="muted small">
+                          {a.fixed
+                            ? t("Follows the key question: on when nobody opens with a key.")
+                            : t(what)}
+                        </span>
                       </span>
                       {range && (
                         <span className="alarm-limit">
@@ -623,6 +699,7 @@ export default function KeypadSettings({ device, targets }) {
                           name: t(name),
                         })}
                         title={t("Keypad sound")}
+                        disabled={a.fixed}
                         onClick={() => setAlarm(i, "keypad", !a.keypad)}
                       >
                         <svg
@@ -649,6 +726,7 @@ export default function KeypadSettings({ device, targets }) {
                         className="switch"
                         checked={a.on}
                         aria-label={t("{name}: on", { name: t(name) })}
+                        disabled={a.fixed}
                         onChange={(e) => setAlarm(i, "on", e.target.checked)}
                       />
                     </li>

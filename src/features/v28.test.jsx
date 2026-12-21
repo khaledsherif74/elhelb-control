@@ -89,8 +89,8 @@ describe("v28", () => {
     });
     renderApp("/devices/1");
     const pills = await screen.findByRole("list", { name: "Connections" });
-    expect(within(pills).getByText("Cloud")).toBeInTheDocument();
-    expect(within(pills).getByText("Bluetooth")).toBeInTheDocument();
+    expect(within(pills).getByTitle("Cloud: On")).toBeInTheDocument();
+    expect(within(pills).getByTitle("Bluetooth: Checking…")).toBeInTheDocument();
   });
 
   test("an older gate has no Restart row", async () => {

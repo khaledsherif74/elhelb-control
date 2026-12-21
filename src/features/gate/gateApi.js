@@ -80,6 +80,7 @@ const gateApi = api.injectEndpoints({
       }),
       invalidatesTags: (_r, _e, { deviceId }) => [
         { type: "Members", id: deviceId },
+        "Device",
       ],
     }),
     updateMember: b.mutation({
@@ -90,6 +91,7 @@ const gateApi = api.injectEndpoints({
       }),
       invalidatesTags: (_r, _e, { deviceId }) => [
         { type: "Members", id: deviceId },
+        "Device",
       ],
     }),
     removeMember: b.mutation({
@@ -99,6 +101,7 @@ const gateApi = api.injectEndpoints({
       }),
       invalidatesTags: (_r, _e, { deviceId }) => [
         { type: "Members", id: deviceId },
+        "Device",
       ],
     }),
     getResidents: b.query({

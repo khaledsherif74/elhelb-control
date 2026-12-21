@@ -8,8 +8,14 @@ import DeviceTile from "./DeviceTile";
 import AddDeviceDialog from "./AddDeviceDialog";
 import { errorMessage } from "../../app/api";
 import { useT } from "../../i18n";
+import InstallerHome from "../install/InstallerHome";
 
 export default function DevicesPage() {
+  const { data: me } = useGetMeQuery();
+  return me?.role === "INSTALLER" ? <InstallerHome /> : <MyDevices />;
+}
+
+function MyDevices() {
   const { data: devices = [], isLoading, error } = useGetDevicesQuery();
   const { data: locations = [] } = useGetLocationsQuery();
   const [locationId, setLocationId] = useState(null);

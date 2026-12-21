@@ -27,7 +27,8 @@ const MODES = [
   ...(import.meta.env.DEV ? [["lan", "Address (dev)"]] : []),
 ];
 
-export default function AddDeviceDialog({ open, onClose }) {
+// inline: the same form inside a page (the install guide), claiming only.
+export default function AddDeviceDialog({ open, onClose, onAdded, inline = false }) {
   const { data: locations = [] } = useGetLocationsQuery();
   const [addLocation, locState] = useAddLocationMutation();
   const [addDevice, devState] = useAddDeviceMutation();
@@ -48,7 +49,7 @@ export default function AddDeviceDialog({ open, onClose }) {
     setMode("code");
     Object.values(states).forEach((s) => s.reset());
     locState.reset();
-    onClose();
+    onClose?.();
   };
 
   const submit = async (e) => {
@@ -59,32 +60,34 @@ export default function AddDeviceDialog({ open, onClose }) {
           ? (await addLocation({ name: form.newLocation }).unwrap()).id
           : Number(locationId);
       const base = { name: form.name, locationId: locId };
+      let added;
       if (mode === "code")
-        await claimCode({ ...base, code: form.code }).unwrap();
-      else if (mode === "button") await claimButton(base).unwrap();
+        added = await claimCode({ ...base, code: form.code }).unwrap();
+      else if (mode === "button") added = await claimButton(base).unwrap();
       else
-        await addDevice({
+        added = await addDevice({
           ...base,
           url: form.url,
           username: form.username,
           password: form.password,
         }).unwrap();
       close();
+      onAdded?.(added);
     } catch {
       /* shown below */
     }
   };
 
-  return (
-    <Dialog open={open} title={t("Add device")} onClose={close}>
+  const modes = inline ? MODES.filter(([m]) => m !== "lan") : MODES;
+  const body = (
       <form className="stack" onSubmit={submit}>
         <div
           className="segmented"
-          style={{ "--n": MODES.length }}
+          style={{ "--n": modes.length }}
           role="radiogroup"
           aria-label={t("How to add the gate")}
         >
-          {MODES.map(([value, label]) => (
+          {modes.map(([value, label]) => (
             <label key={value} className="segmented-item">
               <input
                 type="radio"
@@ -201,15 +204,26 @@ export default function AddDeviceDialog({ open, onClose }) {
             {t(errorMessage(error))}
           </p>
         )}
-        <div className="dialog-actions">
-          <button type="button" className="btn btn-outline" onClick={close}>
-            {t("Cancel")}
+        {inline ? (
+          <button className="btn btn-primary btn-lg" disabled={busy}>
+            {busy ? t("Claiming…") : t("Claim")}
           </button>
-          <button className="btn btn-primary" disabled={busy}>
-            {busy ? t("Adding…") : t("Add")}
-          </button>
-        </div>
+        ) : (
+          <div className="dialog-actions">
+            <button type="button" className="btn btn-outline" onClick={close}>
+              {t("Cancel")}
+            </button>
+            <button className="btn btn-primary" disabled={busy}>
+              {busy ? t("Adding…") : t("Add")}
+            </button>
+          </div>
+        )}
       </form>
+  );
+  if (inline) return body;
+  return (
+    <Dialog open={open} title={t("Add device")} onClose={close}>
+      {body}
     </Dialog>
   );
 }
