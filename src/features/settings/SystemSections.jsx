@@ -184,7 +184,10 @@ function Bluetooth({ device, b }) {
           "Phones get access from the app: add the resident there. Phones don't pair with the gate.",
         )}
       </p>
-      <BluButtons device={device} />
+      {/* Installers and admins have their own section for these. */}
+      {device.role !== "INSTALLER" && !device.adminView && (
+        <BluButtons device={device} />
+      )}
     </>
   );
 }

@@ -10,6 +10,7 @@ const EVENT = {
   unlockedNobody: "Unlocked, nobody entered",
   keypadTamper: "Keypad tamper",
   keypadOffline: "Keypad offline",
+  doorSensor: "Door sensor not heard",
   duress: "Duress PIN",
   keypadLocked: "Keypad locked after wrong PINs",
   installerMode: "Installer mode started",

@@ -230,7 +230,7 @@ describe("v28", () => {
 
     await openGateSettings(user, "Bluetooth");
     await user.click(await screen.findByRole("button", { name: "Block" }));
-    await waitFor(() => expect(sent).toContainEqual(["blu", { blocked: true }]));
+    await waitFor(() => expect(sent).toContainEqual(["blu", { blocked: true, key: "Car 1" }]));
 
     await openGateSettings(user, "Device");
     expect(await screen.findByText("35.7 °C")).toBeInTheDocument();

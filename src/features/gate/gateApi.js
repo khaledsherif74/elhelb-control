@@ -140,13 +140,63 @@ const gateApi = api.injectEndpoints({
       ],
     }),
     removeBluButton: b.mutation({
-      query: ({ deviceId, id }) => ({
+      query: ({ deviceId, id, key }) => ({
         url: `${base(deviceId)}/blu-buttons/${id}`,
         method: "DELETE",
+        params: key ? { key } : undefined,
       }),
       invalidatesTags: (_r, _e, { deviceId }) => [
         { type: "BluButtons", id: deviceId },
       ],
+    }),
+    getBluNearby: b.query({
+      query: (deviceId) => `${base(deviceId)}/blu-nearby`,
+      keepUnusedDataFor: 0,
+    }),
+    listenBlu: b.mutation({
+      query: ({ deviceId, on }) => ({
+        url: `${base(deviceId)}/blu-listen`,
+        method: "POST",
+        body: { on },
+      }),
+    }),
+    addBlu: b.mutation({
+      query: ({ deviceId, ...body }) => ({
+        url: `${base(deviceId)}/blu-buttons`,
+        method: "POST",
+        body,
+      }),
+    }),
+    cancelBlu: b.mutation({
+      query: ({ deviceId }) => ({
+        url: `${base(deviceId)}/blu-buttons/adding`,
+        method: "DELETE",
+      }),
+    }),
+    setBluPress: b.mutation({
+      query: ({ deviceId, id, ...body }) => ({
+        url: `${base(deviceId)}/blu-buttons/${id}/press`,
+        method: "PUT",
+        body,
+      }),
+      invalidatesTags: (_r, _e, { deviceId }) => [
+        { type: "BluButtons", id: deviceId },
+      ],
+    }),
+    testBlu: b.mutation({
+      query: ({ deviceId, id, ...body }) => ({
+        url: `${base(deviceId)}/blu-buttons/${id}/test`,
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: (_r, _e, { deviceId }) => [
+        { type: "BluButtons", id: deviceId },
+      ],
+    }),
+    getOwnPins: b.query({
+      query: ({ deviceId, residentId }) =>
+        `${base(deviceId)}/residents/${residentId}/pins`,
+      keepUnusedDataFor: 0,
     }),
     getKeypad: b.query({
       query: (deviceId) => `${base(deviceId)}/keypad`,
@@ -375,6 +425,13 @@ export const {
   useGetBluButtonsQuery,
   useEditBluButtonMutation,
   useRemoveBluButtonMutation,
+  useGetBluNearbyQuery,
+  useListenBluMutation,
+  useAddBluMutation,
+  useCancelBluMutation,
+  useSetBluPressMutation,
+  useTestBluMutation,
+  useLazyGetOwnPinsQuery,
   useGetKeypadQuery,
   useSetRingMutation,
   useKeypadActionMutation,

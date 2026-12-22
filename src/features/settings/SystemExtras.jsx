@@ -14,6 +14,13 @@ import {
   useGetDeviceSystemQuery,
 } from "../gate/gateApi";
 import { scopeOf } from "../gate/can";
+import {
+  AddBluDialog,
+  BluTestDialog,
+  PRESS,
+  PressDialog,
+  bluKey,
+} from "./BluDialogs";
 import Dialog from "../../components/Dialog";
 import { confirmAction } from "../../components/AskHost";
 import { errorMessage } from "../../app/api";
@@ -408,6 +415,7 @@ function BluDialog({ device, button, onClose }) {
         name: name.trim(),
         residentId: button.residentId ?? 0,
         blocked,
+        key: bluKey(button),
       }).unwrap();
       onClose();
     } catch {
@@ -455,16 +463,28 @@ export function BluButtons({ device, installer = false, title = !installer }) {
     data = [],
     error,
     isLoading,
+    refetch,
   } = useGetBluButtonsQuery(device.id, {
     skip: !device.online,
     refetchOnMountOrArgChange: true,
   });
   const [edit, editState] = useEditBluButtonMutation();
   const [remove, removeState] = useRemoveBluButtonMutation();
-  const [editing, setEditing] = useState(null);
+  const [dialog, setDialog] = useState(null); // { what, b }
   const canBlock = scopeOf(device, "blockResidents") === "all";
   if (data === null) return null;
   const canEdit = installer && scopeOf(device, "lockSettings") === "all";
+  const newer = !!device.rules?.features?.bluAdd;
+  const closeDialog = () => setDialog(null);
+  const act = (what, b, label) => (
+    <button
+      type="button"
+      className="btn btn-sm btn-outline"
+      onClick={() => setDialog({ what, b })}
+    >
+      {t(label)}
+    </button>
+  );
   const drop = async (b) => {
     if (
       await confirmAction(
@@ -478,11 +498,11 @@ export function BluButtons({ device, installer = false, title = !installer }) {
         },
       )
     )
-      remove({ deviceId: device.id, id: b.id });
+      remove({ deviceId: device.id, id: b.id, key: bluKey(b) });
   };
   return (
     <>
-      {title && <h3 className="group-title">{t("BLU buttons")}</h3>}
+      {title && <h3 className="group-title">{t("Buttons and door sensors")}</h3>}
       {isLoading && <p className="muted group-foot">{t("Loading…")}</p>}
       <Err error={error || editState.error || removeState.error} />
       {data.length ? (
@@ -492,7 +512,12 @@ export function BluButtons({ device, installer = false, title = !installer }) {
               <span className="alarm-text">
                 <span>
                   {b.name}
-                  {b.flat ? (
+                  {b.kind === "door" && (
+                    <span className="muted"> · {t("Door sensor")}</span>
+                  )}
+                  {b.resident ? (
+                    <span className="muted"> · {b.resident}</span>
+                  ) : b.flat ? (
                     <span className="muted">
                       {" "}
                       · {t("Flat {flat}", { flat: b.flat })}
@@ -502,6 +527,12 @@ export function BluButtons({ device, installer = false, title = !installer }) {
                 <span className="muted small">
                   {[
                     b.blocked ? t("Blocked") : null,
+                    b.unreadable
+                      ? t("Heard, but the gate can't read it")
+                      : null,
+                    b.kind !== "door" && PRESS[b.press]
+                      ? t(PRESS[b.press])
+                      : null,
                     b.battery != null
                       ? t("battery {n}%", { n: b.battery })
                       : null,
@@ -514,16 +545,16 @@ export function BluButtons({ device, installer = false, title = !installer }) {
                     .join(" · ")}
                 </span>
               </span>
-              <span className="row-actions">
-                {canEdit && (
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-outline"
-                    onClick={() => setEditing(b)}
-                  >
-                    {t("Edit")}
-                  </button>
-                )}
+              <span className="row-actions wrap">
+                {newer &&
+                  b.kind !== "door" &&
+                  (canEdit || canBlock) &&
+                  act("press", b, "Press")}
+                {newer &&
+                  b.kind !== "door" &&
+                  canEdit &&
+                  act("test", b, "Test")}
+                {canEdit && act("edit", b, "Edit")}
                 {canEdit && (
                   <button
                     type="button"
@@ -533,7 +564,7 @@ export function BluButtons({ device, installer = false, title = !installer }) {
                     {t("Remove")}
                   </button>
                 )}
-                {!canEdit && canBlock && (
+                {!canEdit && canBlock && b.kind !== "door" && (
                   <button
                     type="button"
                     className="btn btn-sm btn-outline"
@@ -543,6 +574,7 @@ export function BluButtons({ device, installer = false, title = !installer }) {
                         deviceId: device.id,
                         id: b.id,
                         blocked: !b.blocked,
+                        key: bluKey(b),
                       })
                     }
                   >
@@ -555,18 +587,47 @@ export function BluButtons({ device, installer = false, title = !installer }) {
         </ul>
       ) : (
         !isLoading &&
-        !error && <p className="muted group-foot">{t("No BLU buttons yet.")}</p>
+        !error && <p className="muted group-foot">{t("No buttons or door sensors yet.")}</p>
+      )}
+      {canEdit && newer && (
+        <div>
+          <button
+            type="button"
+            className="btn btn-soft"
+            disabled={!device.online}
+            onClick={() => setDialog({ what: "add" })}
+          >
+            {t("+ Add button or door sensor")}
+          </button>
+        </div>
       )}
       <p className="group-foot">
         {t(
-          "Every BLU button opens the gate. New buttons are added on site, on the gate's own page (the button must be pressed).",
+          canEdit && newer
+            ? "Every BLU button opens the gate. To add one, stand at the gate with it."
+            : "Every BLU button opens the gate. The installer adds new ones at the gate.",
         )}
       </p>
-      {editing && (
-        <BluDialog
+      {dialog?.what === "edit" && (
+        <BluDialog device={device} button={dialog.b} onClose={closeDialog} />
+      )}
+      {dialog?.what === "press" && (
+        <PressDialog device={device} button={dialog.b} onClose={closeDialog} />
+      )}
+      {dialog?.what === "test" && (
+        <BluTestDialog
           device={device}
-          button={editing}
-          onClose={() => setEditing(null)}
+          button={dialog.b}
+          onClose={closeDialog}
+        />
+      )}
+      {dialog?.what === "add" && (
+        <AddBluDialog
+          device={device}
+          onClose={() => {
+            closeDialog();
+            refetch();
+          }}
         />
       )}
     </>

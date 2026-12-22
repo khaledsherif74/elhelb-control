@@ -17,7 +17,7 @@ const SECTIONS = {
   device: "Device",
   lock: "Lock & door",
   keypad: "Keypad & codes",
-  blu: "BLU buttons",
+  blu: "Buttons and door sensors",
 };
 
 export const installerHere = (device) =>

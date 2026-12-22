@@ -35,6 +35,12 @@ const ALARMS = [
     "s",
     [10, 600],
   ],
+  [
+    "Door sensor not heard",
+    "Nothing from the door sensor for",
+    "min",
+    [5, 1440],
+  ],
 ];
 const KEYS = [
   "keyUse",

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import {
   useDeleteResidentMutation,
   useGetResidentsQuery,
+  useLazyGetOwnPinsQuery,
   useRemoveCredentialMutation,
   useSetCredentialPausedMutation,
   useSetResidentBlockedMutation,
@@ -80,6 +81,39 @@ function Credential({ deviceId, c }) {
   );
 }
 
+function OwnPins({ device, r }) {
+  const t = useT();
+  const [load, { isFetching, error }] = useLazyGetOwnPinsQuery();
+  const [pins, setPins] = useState(null);
+  const show = () =>
+    load({ deviceId: device.id, residentId: r.id })
+      .unwrap()
+      .then(setPins, () => {});
+  return (
+    <span className="muted small">
+      {pins && (
+        <strong>{pins.map((p) => p.value).join(" · ") || t("No PIN")} </strong>
+      )}
+      <button
+        type="button"
+        className="btn btn-sm btn-outline"
+        disabled={isFetching}
+        onClick={() => (pins ? setPins(null) : show())}
+      >
+        {isFetching
+          ? t("Loading…")
+          : t(pins ? "Hide PIN digits" : "Show PIN digits")}
+      </button>
+      {error && (
+        <span className="error" role="alert">
+          {" "}
+          {t(errorMessage(error))}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function ResidentCard({ device, r, onDialog }) {
   const [setBlocked, blockState] = useSetResidentBlockedMutation();
   const [remove, removeState] = useDeleteResidentMutation();
@@ -113,6 +147,14 @@ function ResidentCard({ device, r, onDialog }) {
         ) : (
           <span className="muted small">{t("No PIN or card yet")}</span>
         )}
+        {device.rules?.features?.ownPins &&
+          canDo(device, "seePinDigits") &&
+          !device.adminView &&
+          device.flat &&
+          String(r.flat) === String(device.flat) &&
+          r.credentials.some((c) => c.type === "pin") && (
+            <OwnPins device={device} r={r} />
+          )}
 
         {error && (
           <p className="error small" role="alert">
