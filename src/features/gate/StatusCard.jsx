@@ -292,8 +292,12 @@ export default function StatusCard({ device, ble }) {
     setSaid(null);
     const r = await ble.open();
     setSaid(r);
-    setBleBusy(false);
-    if (!r.bad) setTimeout(() => setSaid(null), 4000);
+    if (r.bad) return setBleBusy(false);
+    // Stays off while the lock is released, so extra taps don't open again.
+    setTimeout(() => {
+      setSaid(null);
+      setBleBusy(false);
+    }, 4000);
   };
   const offline = device.status === "offline";
   const look = useLook(device);

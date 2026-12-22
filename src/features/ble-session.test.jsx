@@ -205,7 +205,15 @@ describe("gate page over Bluetooth", () => {
 
     await user.click(screen.getByRole("button", { name: "Open Main Gate" }));
     expect(await screen.findByText("Opened over Bluetooth")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Open Main Gate" }));
     expect(g.opens).toBe(1);
+    await waitFor(
+      () =>
+        expect(
+          screen.getByRole("button", { name: "Open Main Gate" }),
+        ).toBeEnabled(),
+      { timeout: 4500 },
+    );
     expect(calls).not.toContain("POST /api/devices/1/open");
 
     const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
@@ -215,7 +223,7 @@ describe("gate page over Bluetooth", () => {
     expect(
       await screen.findByRole("button", { name: "Live status over Bluetooth" }),
     ).toBeInTheDocument();
-  });
+  }, 10000);
 
   test("a browser without a device list says so on both buttons", async () => {
     const user = userEvent.setup();
