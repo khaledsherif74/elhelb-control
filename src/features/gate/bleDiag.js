@@ -20,7 +20,11 @@ export async function withGate(gateUid, fn) {
       lastErr = err;
       mark(`try ${attempt} failed: ${err.name}`);
       if (phone?.gatt?.connected) phone.gatt.disconnect();
-      if (["NotFoundError", "SecurityError"].includes(err?.name)) throw err;
+      if (
+        ["NotFoundError", "SecurityError"].includes(err?.name) ||
+        err?.message === "no chooser"
+      )
+        throw err;
       await new Promise((r) => setTimeout(r, 800));
       continue;
     }

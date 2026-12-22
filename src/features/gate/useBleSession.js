@@ -117,13 +117,15 @@ export function useBleSession(deviceId) {
         text:
           err.name === "NotFoundError"
             ? ""
-            : err.message === "offline"
-              ? t("Get online once to prepare Bluetooth for this gate.")
-              : err.message === "no session"
-                ? t("This gate can't show its status over Bluetooth yet")
-                : err.reason
-                  ? t("The gate said: {reason}", { reason: err.reason })
-                  : t("Could not connect over Bluetooth"),
+            : err.message === "no chooser"
+              ? t("This browser can't show nearby gates. Use Chrome or Edge.")
+              : err.message === "offline"
+                ? t("Get online once to prepare Bluetooth for this gate.")
+                : err.message === "no session"
+                  ? t("This gate can't show its status over Bluetooth yet")
+                  : err.reason
+                    ? t("The gate said: {reason}", { reason: err.reason })
+                    : t("Could not connect over Bluetooth"),
       });
     }
   };

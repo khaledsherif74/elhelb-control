@@ -132,22 +132,30 @@ export async function connectGate(gate, { allowChooser = true } = {}) {
     }
   }
   if (!allowChooser) throw new Error("NetworkError: gate not reachable");
-  const phone = await navigator.bluetooth.requestDevice({
-    filters: [
-      {
-        manufacturerData: [
-          {
-            companyIdentifier: 0xffff,
-            dataPrefix: Uint8Array.from(gate.slice(-12).match(/../g), (h) =>
-              parseInt(h, 16),
-            ),
-          },
-        ],
-      },
-      { namePrefix: oldName(gate) },
-    ],
-    optionalServices: [SERVICE],
-  });
+  const asked = Date.now();
+  const phone = await navigator.bluetooth
+    .requestDevice({
+      filters: [
+        {
+          manufacturerData: [
+            {
+              companyIdentifier: 0xffff,
+              dataPrefix: Uint8Array.from(gate.slice(-12).match(/../g), (h) =>
+                parseInt(h, 16),
+              ),
+            },
+          ],
+        },
+        { namePrefix: oldName(gate) },
+      ],
+      optionalServices: [SERVICE],
+    })
+    .catch((err) => {
+      // Cancelled faster than a person can: this browser has no device list.
+      if (err.name === "NotFoundError" && Date.now() - asked < 1000)
+        throw new Error("no chooser");
+      throw err;
+    });
   if (phone.id) rememberId(gate, phone.id);
   try {
     return { phone, server: await phone.gatt.connect() };
@@ -175,7 +183,11 @@ export async function connectService(gate, tries = 4, known = null) {
       picked ??= err.phone;
       lastErr = err;
       if (phone?.gatt?.connected) phone.gatt.disconnect();
-      if (["NotFoundError", "SecurityError"].includes(err?.name)) throw err;
+      if (
+        ["NotFoundError", "SecurityError"].includes(err?.name) ||
+        err?.message === "no chooser"
+      )
+        throw err;
       if (i < tries) await new Promise((r) => setTimeout(r, 800 * i));
     }
   }

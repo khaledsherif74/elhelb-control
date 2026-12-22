@@ -217,6 +217,24 @@ describe("gate page over Bluetooth", () => {
     ).toBeInTheDocument();
   });
 
+  test("a browser without a device list says so on both buttons", async () => {
+    const user = userEvent.setup();
+    fakeGate();
+    navigator.bluetooth.requestDevice = async () => {
+      throw new DOMException("User cancelled", "NotFoundError");
+    };
+    show();
+    const text = "This browser can't show nearby gates. Use Chrome or Edge.";
+    await user.click(
+      await screen.findByRole("button", { name: "Live status over Bluetooth" }),
+    );
+    expect(await screen.findAllByText(text)).toHaveLength(1);
+    await user.click(
+      screen.getByRole("button", { name: "Open over Bluetooth" }),
+    );
+    await waitFor(() => expect(screen.getAllByText(text)).toHaveLength(2));
+  });
+
   test("a lost connection falls back to the cloud status and says so", async () => {
     const user = userEvent.setup();
     const g = fakeGate();

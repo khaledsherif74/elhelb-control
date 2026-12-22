@@ -31,7 +31,6 @@ function BluetoothOpen({ device, ble }) {
 
   const go = async () => {
     setState({ busy: true, cool: false, text: "", bad: false });
-    const started = Date.now();
     try {
       const r = await openOverBluetooth(await getPass(device.id));
       finish({
@@ -42,9 +41,9 @@ function BluetoothOpen({ device, ble }) {
       });
     } catch (err) {
       const cancelled = err?.name === "NotFoundError";
-      const noChooser = cancelled && Date.now() - started < 1000;
+      const noChooser = err?.message === "no chooser";
       finish({
-        bad: !cancelled || noChooser,
+        bad: !cancelled,
         text: noChooser
           ? t("This browser can't show nearby gates. Use Chrome or Edge.")
           : cancelled
