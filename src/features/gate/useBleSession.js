@@ -47,9 +47,10 @@ export function bleView(device, s) {
     openSince: open
       ? new Date(s.at - (s.open_since ?? 0) * 1000).toISOString()
       : null,
-    last: null, // the cloud's last event may be old
+    last: null,
     keypad: s.kp ?? null,
-    cloud: { on: true, connected: !!s.online },
+    cloud: { connected: !!s.online },
+    gateOffline: !s.online,
     ble: { on: true, mode: "on" },
     alarms: s.alarm ?? 0,
     doorNote:
@@ -73,13 +74,14 @@ export function useBleSession(deviceId) {
   const phone = useRef(null);
   const turn = useRef(0);
 
+  const stop = () => {
+    turn.current++;
+    session.current?.close();
+    session.current = null;
+    setView(OFF);
+  };
+
   useEffect(() => {
-    const stop = () => {
-      turn.current++;
-      session.current?.close();
-      session.current = null;
-      setView(OFF);
-    };
     const onHide = () => document.hidden && session.current && stop();
     document.addEventListener("visibilitychange", onHide);
     return () => {
@@ -99,8 +101,8 @@ export function useBleSession(deviceId) {
     text: t("The gate did not respond. Check it before trying again."),
   });
 
-  const failure = (err) => {
-    if (err.name === "NotFoundError") return null; // closed the list
+  const failure = (err, fallback = t("Could not open over Bluetooth")) => {
+    if (err.name === "NotFoundError") return null;
     if (err.reason) return refused(err.reason);
     return {
       bad: true,
@@ -109,11 +111,10 @@ export function useBleSession(deviceId) {
           ? t("This browser can't show nearby gates. Use Chrome or Edge.")
           : err.message === "offline"
             ? t("Get online once to prepare Bluetooth for this gate.")
-            : t("Could not open over Bluetooth"),
+            : fallback,
     };
   };
 
-  // Gates before v30 have no session: open once and disconnect.
   const openOnce = async (pass, known) => {
     try {
       const r = await openOverBluetooth(pass, { phone: known });
@@ -123,7 +124,6 @@ export function useBleSession(deviceId) {
     }
   };
 
-  // Never retried: after a timeout the gate may have opened.
   const openInSession = async () => {
     try {
       const a = await session.current.request("open");
@@ -135,7 +135,7 @@ export function useBleSession(deviceId) {
     }
   };
 
-  const connectAndOpen = async () => {
+  const start = async (thenOpen) => {
     const mine = ++turn.current;
     const current = () => mine === turn.current;
     setView({ ...OFF, state: "connecting" });
@@ -154,7 +154,6 @@ export function useBleSession(deviceId) {
           setSaid({ bad: true, text: t("Bluetooth disconnected") });
         },
       });
-      // Left the page while connecting: don't open behind the user's back.
       if (!current() || document.hidden) {
         s.close();
         if (current()) setView(OFF);
@@ -162,32 +161,56 @@ export function useBleSession(deviceId) {
       }
       session.current = s;
       phone.current = s.phone;
-      return await openInSession();
+      return thenOpen ? await openInSession() : null;
     } catch (err) {
       if (!current()) return null;
       if (err.message === "no session" && !document.hidden) {
-        const r = await openOnce(pass, err.phone);
-        if (current()) setView(OFF);
+        if (!thenOpen) phone.current = err.phone;
+        const r = thenOpen
+          ? await openOnce(pass, err.phone)
+          : {
+              text: t(
+                "This gate can't show live status over Bluetooth. Open still works.",
+              ),
+            };
+        if (current()) setView({ ...OFF, once: true });
         return r;
       }
-      phone.current = null; // the next try shows the list again
+      phone.current = null;
       setView(OFF);
-      return failure(err);
+      return thenOpen
+        ? failure(err)
+        : failure(err, t("Could not connect over Bluetooth"));
     }
+  };
+
+  const connect = async () => {
+    setSaid(null);
+    const r = await start(false);
+    if (r) setSaid(r);
   };
 
   const open = async () => {
     setBusy(true);
     setSaid(null);
-    const r = await (session.current ? openInSession() : connectAndOpen());
+    const r = await (session.current ? openInSession() : start(true));
     setSaid(r);
     if (!r || r.bad) return setBusy(false);
-    // Stays off while the lock is released, so extra taps don't open again.
     setTimeout(() => {
       setSaid((now) => (now === r ? null : now));
       setBusy(false);
     }, 4000);
   };
 
-  return { ...view, busy, said, open };
+  const close = () => {
+    stop();
+    setSaid(null);
+  };
+
+  const request = async (ep, args) => {
+    if (!session.current) throw new Error("offline");
+    return session.current.request(ep, args);
+  };
+
+  return { ...view, busy, said, connect, open, close, request };
 }

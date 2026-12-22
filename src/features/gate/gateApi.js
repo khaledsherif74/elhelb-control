@@ -10,6 +10,25 @@ const gateApi = api.injectEndpoints({
       query: (id) => base(id),
       providesTags: (_r, _e, id) => [{ type: "Device", id }, "Device"],
     }),
+    getLive: b.query({
+      query: (id) => `${base(id)}/live`,
+      keepUnusedDataFor: 0,
+      async onQueryStarted(id, { dispatch, getState, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          const before = gateApi.endpoints.getDevice.select(id)(getState()).data;
+          if (data.last && data.last.id !== before?.last?.id)
+            dispatch(gateApi.util.invalidateTags([{ type: "Log", id }]));
+          dispatch(
+            gateApi.util.updateQueryData("getDevice", id, (d) => {
+              Object.assign(d, data);
+            }),
+          );
+        } catch {
+          /* the page shows the error */
+        }
+      },
+    }),
     getLog: b.query({
       query: (id) => `${base(id)}/log`,
       providesTags: (_r, _e, id) => [{ type: "Log", id }],
@@ -324,6 +343,7 @@ const gateApi = api.injectEndpoints({
 
 export const {
   useGetDeviceQuery,
+  useGetLiveQuery,
   useGetLogQuery,
   useGetDeviceSettingsQuery,
   useUpdateDeviceSettingsMutation,

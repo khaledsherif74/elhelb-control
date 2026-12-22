@@ -8,9 +8,12 @@ export const STATUS = {
   unknown: { label: "Checking…", tone: "offline" },
 };
 
+export const DOOR_UNKNOWN = "Door status unknown";
 export const OPEN_LONG_MS = 60_000;
 export function lookOf(device, now = Date.now()) {
   const look = STATUS[device.status] ?? STATUS.unknown;
+  if (look === STATUS.unknown && device.doorNote)
+    return { ...look, label: DOOR_UNKNOWN };
   const long =
     device.status === "open" &&
     device.openSince &&
@@ -20,16 +23,20 @@ export function lookOf(device, now = Date.now()) {
     : look;
 }
 
+export const openMinutes = ({ status, openSince }, now = Date.now()) =>
+  status === "open" && openSince
+    ? Math.max(0, Math.floor((now - Date.parse(openSince)) / 60_000))
+    : 0;
+
 export function useLook(device) {
-  const [, rerender] = useState(0);
+  const [tick, rerender] = useState(0);
   const { status, openSince } = device;
   useEffect(() => {
     if (status !== "open" || !openSince) return;
-    const due = Date.parse(openSince) + OPEN_LONG_MS - Date.now();
-    if (due <= 0) return;
+    const due = 60_000 - ((Date.now() - Date.parse(openSince)) % 60_000);
     const timer = setTimeout(() => rerender((n) => n + 1), due + 50);
     return () => clearTimeout(timer);
-  }, [status, openSince]);
+  }, [status, openSince, tick]);
   return lookOf(device);
 }
 
@@ -61,7 +68,9 @@ export function describeEntry(e, t) {
         ? t("Opened from the app")
         : e.source === "x"
           ? t("Opened with exit button")
-          : t("Opened for a visitor");
+          : e.source === "b"
+            ? t("Opened over Bluetooth")
+            : t("Opened for a visitor");
     case 5:
       return t("Alarm");
     default:

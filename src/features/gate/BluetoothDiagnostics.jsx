@@ -1,10 +1,5 @@
 import { useState } from "react";
-import {
-  makeMessage,
-  savedPasses,
-  sendRaw,
-  withGate,
-} from "./bleDiag";
+import { makeMessage, savedPasses, sendRaw, withGate } from "./bleDiag";
 import { readInfo } from "./bleOpen";
 import { useGetMeQuery } from "../auth/authApi";
 import NotFound from "../../pages/NotFound";
@@ -107,7 +102,6 @@ function Diagnostics() {
             passKey,
             gate,
             time: t + shift,
-            // An offset tests the gate clock check, which only the time form has.
             n: shift ? undefined : n,
           }),
           mark,

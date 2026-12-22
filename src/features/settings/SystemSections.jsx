@@ -123,7 +123,10 @@ function Bluetooth({ device, b }) {
             <span className="muted small">
               {t(
                 "Phone open over Bluetooth and Shelly BLU buttons. On stays on, off stays off.",
-              )}
+              )}{" "}
+              {!canSwitch &&
+                device.rules?.features?.installerNetwork &&
+                t("Only the installer can change this.")}
             </span>
           </span>
           <input

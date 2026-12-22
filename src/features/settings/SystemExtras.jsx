@@ -463,7 +463,7 @@ export function BluButtons({ device, installer = false, title = !installer }) {
   const [remove, removeState] = useRemoveBluButtonMutation();
   const [editing, setEditing] = useState(null);
   const canBlock = scopeOf(device, "blockResidents") === "all";
-  if (data === null) return null; // the gate doesn't show BLU buttons to this login
+  if (data === null) return null;
   const canEdit = installer && scopeOf(device, "lockSettings") === "all";
   const drop = async (b) => {
     if (

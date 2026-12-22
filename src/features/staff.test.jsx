@@ -143,4 +143,61 @@ describe("firmware v29.1", () => {
     );
     expect(screen.getByTitle("Keypad: Tamper")).toHaveClass("tile-bad");
   });
+
+  test.each(["offline", "unknown"])("a gate that is %s keeps its connection icons, in grey", async (status) => {
+    const { StatusIcons } = await import("./gate/StatusCard");
+    const { render } = await import("@testing-library/react");
+    const { Provider } = await import("react-redux");
+    const { makeStore } = await import("../app/store");
+    const offline = {
+      role: "OWNER",
+      status,
+      cloud: status === "offline" ? { on: true, connected: true } : null,
+      ble: null,
+      keypad: null,
+      rules: { features: { cloudLink: true, ble: true } },
+    };
+    render(
+      <Provider store={makeStore()}>
+        <StatusIcons device={offline} />
+      </Provider>,
+    );
+    for (const name of ["Keypad", "Cloud", "Bluetooth"])
+      expect(screen.getByTitle(`${name}: Unknown`)).toHaveClass("tile-unknown");
+  });
+
+  test("an unknown door says so, not Checking or Closed", async () => {
+    const { default: StatusCard } = await import("./gate/StatusCard");
+    const { device } = await import("../test/utils");
+    const { render } = await import("@testing-library/react");
+    const { Provider } = await import("react-redux");
+    const { makeStore } = await import("../app/store");
+    render(
+      <Provider store={makeStore()}>
+        <StatusCard
+          device={device({ status: "unknown", doorNote: "Door sensor not heard" })}
+          route="cloud"
+        />
+      </Provider>,
+    );
+    expect(screen.getByText("Door status unknown")).toBeInTheDocument();
+    expect(screen.getByText("Door sensor not heard")).toBeInTheDocument();
+    expect(screen.queryByText("Checking…")).toBeNull();
+    expect(screen.getByRole("button", { name: "Open Main Gate" })).toBeEnabled();
+  });
+
+  test("the admin page shows the gate card without Bluetooth", async () => {
+    const { default: StatusCard } = await import("./gate/StatusCard");
+    const { device, mockFetch } = await import("../test/utils");
+    const { render } = await import("@testing-library/react");
+    const { Provider } = await import("react-redux");
+    const { makeStore } = await import("../app/store");
+    mockFetch({ "GET /api/me": { name: "A", settings: {} } });
+    render(
+      <Provider store={makeStore()}>
+        <StatusCard device={device({ gateId: 7, adminView: true })} />
+      </Provider>,
+    );
+    expect(screen.getByRole("button", { name: "Open Main Gate" })).toBeEnabled();
+  });
 });

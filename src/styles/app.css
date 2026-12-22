@@ -1505,6 +1505,7 @@ button {
 @media (max-width: 900px) {
   .gate-layout {
     flex-direction: column;
+    flex-wrap: nowrap; /* wrapping would make the widest row set the page width */
     align-items: stretch;
     gap: 14px;
   }
@@ -2004,7 +2005,37 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
+}
+.gate-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.route-picker {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 6px;
+  border-radius: 10px;
+  border: 1px solid var(--divider);
+  background: var(--card);
+  color: var(--primary);
+}
+.route-picker svg {
+  width: 16px;
+  height: 16px;
+}
+.route-picker select {
+  width: 84px;
+  padding: 0;
+  border: 0;
+  background: var(--card);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
 }
 .status-tiles {
   display: flex;
@@ -2604,4 +2635,19 @@ textarea {
   margin-top: 12px;
   padding-top: 16px;
   border-top: 0.5px solid var(--divider);
+}
+
+/* Phone: a person's role and buttons go under the name instead of over it */
+@media (max-width: 480px) {
+  .set-row:has(> .alarm-text + .row-actions) {
+    flex-wrap: wrap;
+  }
+  .set-row > .alarm-text:has(+ .row-actions) {
+    flex: 1 1 100%;
+    overflow-wrap: anywhere;
+  }
+  .set-row > .alarm-text + .row-actions {
+    flex: 1 1 100%;
+    align-items: center;
+  }
 }

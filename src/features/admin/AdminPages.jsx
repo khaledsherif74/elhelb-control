@@ -594,6 +594,7 @@ const FEATURES = [
   ["ble", "Bluetooth phone open"],
   ["restart", "Restart from the app"],
   ["fixedSecurity", "Lock and PIN rules fixed on the gate"],
+  ["installerNetwork", "Restart, WiFi and Bluetooth on/off need installer"],
   ["latchAutoRed", "Latch: red again when the door opens"],
 ];
 

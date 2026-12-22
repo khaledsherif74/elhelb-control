@@ -62,12 +62,13 @@ function AppLoginRow({ device }) {
   const [switchLogin, { isLoading, error }] = useSwitchToAppLoginMutation();
   if (!(Number(device.firmware) >= 26)) return null;
   const limited = device.username === "app";
+  const owner = !!device.rules?.features?.ownerLogin;
   const start = async () => {
     const password = await promptText(
       t("Password of the gate's app login (set on its Dev page)"),
       "",
       {
-        title: t("Use the limited app login"),
+        title: t(owner ? "Use app login" : "Use the limited app login"),
         confirmLabel: t("Switch"),
       },
     );
@@ -78,7 +79,7 @@ function AppLoginRow({ device }) {
       <div className="set-row">
         <span>{t("App login")}</span>
         {limited ? (
-          <span className="muted">{t("Limited")}</span>
+          <span className="muted">{t(owner ? "On" : "Limited")}</span>
         ) : (
           <button
             type="button"
@@ -86,7 +87,9 @@ function AppLoginRow({ device }) {
             disabled={isLoading}
             onClick={start}
           >
-            {isLoading ? t("Switching…") : t("Use limited login")}
+            {isLoading
+              ? t("Switching…")
+              : t(owner ? "Use app login" : "Use limited login")}
           </button>
         )}
       </div>
@@ -324,6 +327,7 @@ export default function KeypadSettings({ device, section, alone = false }) {
     installerFirmware && (device.role === "INSTALLER" || !!device.adminView);
   const installerOnly = installerFirmware && !installerHere;
   const fixedSecurity = !!device.rules?.features?.fixedSecurity;
+  const quietHours = !!device.rules?.features?.quietHours;
   const num = (k) => ({
     type: "number",
     required: true,
@@ -722,7 +726,12 @@ export default function KeypadSettings({ device, section, alone = false }) {
                   "Keypad alarm length (seconds)",
                   <input {...num("keypadAlarmSec")} min="5" max="600" />,
                 )}
-                {sw("quietOn", "Only raise alarms between these times")}
+                {sw(
+                  "quietOn",
+                  quietHours
+                    ? "Quiet hours"
+                    : "Only raise alarms between these times",
+                )}
                 {row(
                   "From",
                   <input
@@ -744,7 +753,9 @@ export default function KeypadSettings({ device, section, alone = false }) {
               </div>
               <p className="group-foot">
                 {t(
-                  "Outside these times alarms only go to the history. Forced door, tamper and duress always raise an alarm.",
+                  quietHours
+                    ? "During quiet hours the keypad stays silent for most alarms. Forced door and keypad tamper still sound, unless changed on the gate. Every alarm still shows in the app."
+                    : "Outside these times alarms only go to the history. Forced door, tamper and duress always raise an alarm.",
                 )}
               </p>
 

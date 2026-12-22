@@ -12,7 +12,11 @@ vi.mock("socket.io-client", async () => ({
 
 const GATE = "gc-e465b8f46f78";
 const KEY = Buffer.from("k".repeat(32));
-const PASS = { pass: "aaa.bbb", passKey: KEY.toString("base64url"), gate: GATE };
+const PASS = {
+  pass: "aaa.bbb",
+  passKey: KEY.toString("base64url"),
+  gate: GATE,
+};
 const mac = (text) =>
   createHmac("sha256", KEY).update(text).digest("base64url");
 const CLOSED = {
@@ -27,15 +31,24 @@ const CLOSED = {
   online: false,
 };
 
-// A gate as the v30.14 guide describes it: checks every signature, one-time codes.
-function fakeGate({ p = 2, hello = "ok", split = false, mute = false } = {}) {
+function fakeGate({
+  p = 2,
+  hello = "ok",
+  split = false,
+  mute = false,
+  log = [],
+} = {}) {
   let nonce = 0;
   let status = CLOSED;
   let whole = "";
-  const g = { opens: 0, onceOpens: 0, reqs: [], reads: 0 };
+  const g = { opens: 0, onceOpens: 0, reqs: [], acks: [], reads: 0 };
   const bytes = (text) => new TextEncoder().encode(text);
   const char = (over = {}) =>
-    Object.assign(new EventTarget(), { startNotifications: async () => {} }, over);
+    Object.assign(
+      new EventTarget(),
+      { startNotifications: async () => {} },
+      over,
+    );
   const notify = (c, text) => {
     const e = new Event("characteristicvaluechanged");
     Object.defineProperty(e, "target", { value: { value: bytes(text) } });
@@ -72,17 +85,28 @@ function fakeGate({ p = 2, hello = "ok", split = false, mute = false } = {}) {
     7: char({
       writeValueWithResponse: async (b) => {
         const [json, sig] = new TextDecoder().decode(b).split("\n");
-        const { id, ep } = JSON.parse(json);
+        const { id, ep, args } = JSON.parse(json);
         const good = sig === mac(`BLE-REQ\n${GATE}\nn${nonce}\n${json}`);
         g.reqs.push(ep);
         if (mute) return;
         if (good && ep === "open") g.opens++;
+        let body = good ? { ok: true } : { ok: false, code: "bad_sig" };
+        if (good && ep === "log") {
+          const left = log.filter((e) => !(e.seq >= args.before));
+          body = { log: left.slice(0, args.n), more: left.length > args.n };
+        }
+        if (good && ep === "n_ack") g.acks.push(args);
         whole = JSON.stringify({
           id,
           status: good ? 200 : 403,
-          body: good ? { ok: true } : { ok: false, code: "bad_sig" },
+          body,
           n: `n${++nonce}`,
         });
+        if (whole.length > 512) {
+          const size = whole.length;
+          whole = whole.slice(0, 512);
+          return notify(c[8], `{"read":${size},"n":"n${nonce}"}`);
+        }
         notify(c[8], '{"id":"old","status":200,"n":"stale"}');
         if (split) notify(c[8], `{"read":${whole.length},"n":"n${nonce}"}`);
         notify(c[8], whole);
@@ -194,16 +218,16 @@ describe("gate page over Bluetooth", () => {
   };
 
   const tap = async (user) =>
-    user.click(
-      await screen.findByRole("button", { name: "Open over Bluetooth" }),
-    );
+    user.click(await screen.findByRole("button", { name: "Open Main Gate" }));
 
   test("one tap connects, opens once, then shows live status until hidden", async () => {
     const user = userEvent.setup();
     const g = fakeGate();
     const calls = show();
     await tap(user);
-    expect(await screen.findByText("Opened over Bluetooth")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Opened over Bluetooth"),
+    ).toBeInTheDocument();
     expect(screen.getByText(/via Bluetooth/)).toBeInTheDocument();
     expect(
       screen.getByText("The gate is offline, using Bluetooth"),
@@ -231,12 +255,248 @@ describe("gate page over Bluetooth", () => {
     expect(screen.queryByText(/via Bluetooth/)).toBeNull();
   }, 10000);
 
+  test("the user picks the connection; leaving Bluetooth disconnects it", async () => {
+    const user = userEvent.setup();
+    const g = fakeGate();
+    savePass(1, { ...PASS, exp: Date.now() / 1000 + 3600 });
+    const calls = mockFetch({
+      "GET /api/me": { name: "K", email: "k@test.local", settings: {} },
+      "GET /api/devices/1": device({
+        gateId: 7,
+        role: "OWNER",
+        linked: false,
+        rules: { features: { ble: true } },
+      }),
+      "POST /api/devices/1/open": { ok: true },
+    });
+    renderApp("/devices/1");
+    const picker = await screen.findByRole("combobox", { name: "Connection" });
+    expect(picker).toHaveValue("cloud");
+    expect(
+      screen.getByRole("option", { name: "Local (not available)" }),
+    ).toBeDisabled();
+    expect(screen.getAllByRole("button", { name: /^Open/ })).toHaveLength(1);
+
+    await user.selectOptions(picker, "bluetooth");
+    expect(await screen.findByText(/via Bluetooth/)).toBeInTheDocument();
+    expect(g.phone.gatt.connected).toBe(true);
+    expect(g.reqs).not.toContain("open");
+    act(() => g.push({ online: true }));
+    await tap(user);
+    await screen.findByText("Opened over Bluetooth");
+    expect(g.opens).toBe(1);
+    expect(calls).not.toContain("POST /api/devices/1/open");
+    expect(screen.getByTitle("Cloud: On")).toHaveClass("tile-on");
+    act(() => g.push({ online: false }));
+    expect(screen.getByTitle("Cloud: Off")).toHaveClass("tile-off");
+    act(() => g.push({ online: true }));
+    expect(
+      screen.queryByText("The gate is offline, using Bluetooth"),
+    ).toBeNull();
+
+    await waitFor(() => expect(picker).toBeEnabled(), { timeout: 4500 });
+    await user.selectOptions(picker, "cloud");
+    expect(g.phone.gatt.connected).toBe(false);
+    await tap(user);
+    await waitFor(() => expect(calls).toContain("POST /api/devices/1/open"));
+    expect(g.opens).toBe(1);
+  }, 10000);
+
+  const LOG = Array.from({ length: 13 }, (_, i) => ({
+    seq: 113 - i,
+    ts: 1797913420 - i * 60,
+    t: "b",
+    res: 4,
+    v: "",
+    who: `Opened from P${113 - i} (Bluetooth)`,
+  }));
+  const pick = async (over, options) => {
+    const user = userEvent.setup();
+    const g = fakeGate({ log: LOG, ...options });
+    savePass(1, { ...PASS, exp: Date.now() / 1000 + 3600 });
+    const calls = mockFetch({
+      "GET /api/me": { name: "K", email: "k@test.local", settings: {} },
+      "GET /api/devices/1": device({
+        gateId: 7,
+        role: "OWNER",
+        status: "offline",
+        online: false,
+        rules: { features: { ble: true } },
+        ...over,
+      }),
+      "GET /api/devices/1/log": [],
+    });
+    renderApp("/devices/1");
+    return { user, g, calls };
+  };
+
+  test("the activity log comes over Bluetooth, page by page; alarms can be acknowledged", async () => {
+    const log = LOG.map((e) => ({ ...e }));
+    Object.assign(log[1], {
+      t: "e",
+      res: 5,
+      who: "Door left open for 1 min",
+      ack: false,
+    });
+    const { user, g, calls } = await pick({}, { log });
+    expect(
+      await screen.findByText("Connect over Bluetooth to see the activity."),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+    const more = await screen.findByRole("button", { name: "Load more" });
+    await waitFor(() => expect(more).toBeEnabled());
+    expect(screen.getAllByText(/^Opened from P/)).toHaveLength(9);
+    expect(screen.getAllByText("Opened over Bluetooth")).toHaveLength(9);
+
+    await user.click(screen.getByRole("button", { name: "Acknowledge" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Acknowledge" })).toBeNull(),
+    );
+    expect(g.acks).toEqual([{ seq: 112, only: 1 }]);
+
+    await waitFor(() => expect(more).toBeEnabled());
+    await user.click(more);
+    expect(await screen.findByText(/P101 /)).toBeInTheDocument();
+    expect(screen.getAllByText(/^Opened from P/)).toHaveLength(12);
+    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+    expect(calls).not.toContain("GET /api/devices/1/log");
+    expect(g.opens).toBe(0);
+  });
+
+  test("new events appear on top by themselves, once, without reconnecting", async () => {
+    const log = LOG.map((e) => ({ ...e }));
+    const { user, g } = await pick({}, { log });
+    await user.click(await screen.findByRole("button", { name: "Connect" }));
+    const more = await screen.findByRole("button", { name: "Load more" });
+    await waitFor(() => expect(more).toBeEnabled());
+    expect(screen.getAllByText(/^Opened from P/)).toHaveLength(10);
+
+    log.unshift(
+      ...[116, 115, 114].map((seq) => ({
+        ...LOG[0],
+        seq,
+        who: `Opened from P${seq} (Bluetooth)`,
+      })),
+    );
+    act(() => g.push({ relay: true, lock: "unlocked" }));
+    await screen.findByText(/P116 /, {}, { timeout: 3000 });
+    const shown = screen
+      .getAllByText(/^Opened from P/)
+      .map((x) => x.textContent);
+    expect(shown).toHaveLength(13);
+    expect(new Set(shown).size).toBe(13);
+    expect(shown[0]).toMatch(/P116 /);
+    expect(g.opens).toBe(0);
+  });
+
+  test("a server on the gate's network offers Local instead of Cloud", async () => {
+    await pick({ lan: true, status: "closed", online: true });
+    expect(
+      await screen.findByRole("combobox", { name: "Connection" }),
+    ).toHaveValue("local");
+    expect(screen.getByRole("option", { name: "Local" })).toBeEnabled();
+    expect(
+      screen.getByRole("option", { name: "Cloud (not available)" }),
+    ).toBeDisabled();
+  });
+
+  test("events too long for one Bluetooth answer are read one at a time", async () => {
+    const log = LOG.slice(0, 3).map((e) => ({ ...e, who: "x".repeat(250) }));
+    const { user } = await pick({}, { log });
+    await user.click(await screen.findByRole("button", { name: "Connect" }));
+    await waitFor(() => expect(screen.getAllByText(/^x+$/)).toHaveLength(3));
+  });
+
+  test("people who may see only their own flat never read the gate's whole log", async () => {
+    const { user, g, calls } = await pick({ can: { activityLog: "own" } });
+    await user.click(await screen.findByRole("button", { name: "Connect" }));
+    await screen.findByText(/via Bluetooth/);
+    expect(g.reqs).toEqual([]);
+    expect(calls).toContain("GET /api/devices/1/log");
+  });
+
+  test("a failed Bluetooth pick says so and can be tried again without opening", async () => {
+    const user = userEvent.setup();
+    const g = fakeGate();
+    const ask = navigator.bluetooth.requestDevice;
+    savePass(1, { ...PASS, exp: Date.now() / 1000 + 3600 });
+    mockFetch({
+      "GET /api/me": { name: "K", email: "k@test.local", settings: {} },
+      "GET /api/devices/1": device({
+        gateId: 7,
+        status: "unknown",
+        rules: { features: { ble: true } },
+      }),
+    });
+    renderApp("/devices/1");
+    const picker = await screen.findByRole("combobox", { name: "Connection" });
+    let fail;
+    ask.mockReset();
+    ask.mockImplementationOnce(
+      () => new Promise((_, reject) => (fail = reject)),
+    );
+    ask.mockResolvedValue(g.phone);
+    await user.selectOptions(picker, "bluetooth");
+    expect(await screen.findAllByText("Connecting…")).toHaveLength(1);
+    expect(
+      screen.getByRole("button", { name: "Open Main Gate" }),
+    ).toBeDisabled();
+    await waitFor(() => expect(fail).toBeTruthy());
+    fail(new DOMException("No gesture", "SecurityError"));
+    expect(
+      await screen.findByText("Could not connect over Bluetooth"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Not connected")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+    expect(await screen.findByText(/via Bluetooth/)).toBeInTheDocument();
+    expect(g.reqs).toEqual([]);
+    expect(g.onceOpens).toBe(0);
+  });
+
+  test("picking Cloud asks the gate for its status now, or says why it can't", async () => {
+    const user = userEvent.setup();
+    fakeGate();
+    savePass(1, { ...PASS, exp: Date.now() / 1000 + 3600 });
+    let answer = [
+      502,
+      { error: { message: "The gate's cloud link is not connected" } },
+    ];
+    const calls = mockFetch({
+      "GET /api/me": { name: "K", email: "k@test.local", settings: {} },
+      "GET /api/devices/1": device({
+        gateId: 7,
+        status: "unknown",
+        rules: { features: { ble: true } },
+      }),
+      "GET /api/devices/1/live": () => answer,
+    });
+    renderApp("/devices/1");
+    expect(
+      await screen.findByText("The gate's cloud link is not connected"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Checking…")).toBeNull();
+    const picker = screen.getByRole("combobox", { name: "Connection" });
+    await user.selectOptions(picker, "bluetooth");
+    await screen.findByText(/via Bluetooth/);
+    answer = [200, { id: 1, status: "open", online: true }];
+    await user.selectOptions(picker, "cloud");
+    expect(
+      await screen.findByText("Open", { selector: ".status-title" }),
+    ).toBeInTheDocument();
+    expect(calls.filter((c) => c === "GET /api/devices/1/live")).toHaveLength(
+      2,
+    );
+    expect(calls).not.toContain("POST /api/devices/1/open");
+  });
+
   test("an older gate opens once without a session, and the list shows once", async () => {
     const user = userEvent.setup();
     const g = fakeGate({ p: 1 });
     show();
     await tap(user);
-    expect(await screen.findByText("Opened over Bluetooth")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Opened over Bluetooth"),
+    ).toBeInTheDocument();
     expect(g.onceOpens).toBe(1);
     expect(g.reqs).toEqual([]);
     expect(navigator.bluetooth.requestDevice).toHaveBeenCalledTimes(1);
@@ -287,7 +547,9 @@ describe("gate page over Bluetooth", () => {
     await tap(user);
     await screen.findByText("Opened over Bluetooth");
     act(() => g.phone.gatt.disconnect());
-    expect(await screen.findByText("Bluetooth disconnected")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Bluetooth disconnected"),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/via Bluetooth/)).toBeNull();
   });
 });

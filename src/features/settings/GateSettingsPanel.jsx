@@ -34,7 +34,6 @@ export const hasGateSettings = (device) =>
     "backup",
   );
 
-// system: the gate's GET system reply, once loaded. A part the gate refused for this login is null: no section.
 export function sectionsFor(device, group, extra = {}, system) {
   const all = (p) => scopeOf(device, p) === "all";
   const sys = !!device.rules?.features?.network;

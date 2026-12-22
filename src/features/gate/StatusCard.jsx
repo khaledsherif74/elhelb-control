@@ -2,7 +2,12 @@ import { Link } from "react-router";
 import { useOpenDeviceMutation } from "../devices/devicesApi";
 import { errorMessage } from "../../app/api";
 import DoorPicture from "../../components/DoorPicture";
-import { useLook, eventText } from "../devices/statusLook";
+import {
+  DOOR_UNKNOWN,
+  useLook,
+  eventText,
+  openMinutes,
+} from "../devices/statusLook";
 import { useT } from "../../i18n";
 import OpenControl from "../../components/OpenControl";
 import { useTamperOkMutation } from "./gateApi";
@@ -10,22 +15,65 @@ import { confirmAction } from "../../components/AskHost";
 import { canDo } from "./can";
 import { canUseBle } from "./useBleSession";
 
-function BluetoothOpen({ device, ble }) {
+const CLOUD_ICON = "M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z";
+const BLE_ICON = "m7 7 10 10-5 5V2l5 5L7 17";
+const ROUTES = [
+  ["cloud", "Cloud", CLOUD_ICON],
+  ["bluetooth", "Bluetooth", BLE_ICON],
+  [
+    "local",
+    "Local",
+    "M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a15 15 0 0 1 20 0M12 19.5h.01",
+  ],
+];
+
+const serverRoute = (device) =>
+  device.gateId && !device.lan ? "cloud" : "local";
+
+export const routeFor = (device, ble, chosen) =>
+  chosen ??
+  (ble.state !== "off" || (device.status === "offline" && canUseBle(device))
+    ? "bluetooth"
+    : serverRoute(device));
+
+function RoutePicker({ device, ble, route, onRoute }) {
   const t = useT();
-  if (!canUseBle(device)) return null;
+  const usable = (id) =>
+    id === "bluetooth" ? canUseBle(device) : id === serverRoute(device);
   return (
-    <button
-      type="button"
-      className="btn btn-outline open-wide"
-      disabled={ble.busy}
-      onClick={ble.open}
-    >
-      {ble.state === "connecting"
-        ? t("Connecting…")
-        : ble.busy
-          ? t("Opening…")
-          : t("Open over Bluetooth")}
-    </button>
+    <label className="route-picker" title={t("Connection")}>
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d={ROUTES.find(([id]) => id === route)[2]} />
+      </svg>
+      <select
+        aria-label={t("Connection")}
+        value={route}
+        disabled={ble.busy}
+        onChange={(e) => {
+          if (e.target.value === "bluetooth") ble.connect();
+          else ble.close();
+          onRoute(e.target.value);
+        }}
+      >
+        {ROUTES.map(([id, name]) => (
+          <option key={id} value={id} disabled={!usable(id)}>
+            {usable(id)
+              ? t(name)
+              : t("{name} (not available)", { name: t(name) })}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -111,33 +159,53 @@ const TITLE = {
   unknown: "Checking…",
 };
 
-const STATE_TEXT = { on: "On", wait: "Checking…", off: "Off", bad: "Tamper" };
-const KEYPAD_TEXT = { on: "Online", off: "Offline", bad: "Tamper" };
+const STATE_TEXT = {
+  on: "On",
+  wait: "Checking…",
+  off: "Off",
+  bad: "Tamper",
+  unknown: "Unknown",
+};
+const KEYPAD_TEXT = {
+  on: "Online",
+  off: "Offline",
+  bad: "Tamper",
+  unknown: "Unknown",
+};
 
 export function StatusIcons({ device }) {
   const t = useT();
   if (device.role === "MEMBER") return null;
-  const cloud = device.cloud
-    ? device.cloud.connected
-      ? "on"
-      : device.cloud.on
-        ? "wait"
-        : "off"
-    : null;
-  const ble = device.ble
-    ? device.ble.mode === "on"
-      ? "on"
-      : device.ble.mode === "trial"
-        ? "wait"
-        : "off"
-    : null;
-  const keypad = device.keypad
-    ? device.keypad.tamper
-      ? "bad"
-      : device.keypad.online
+  const noData = (state) =>
+    device.status === "offline" || (device.status === "unknown" && !state);
+  const features = device.rules?.features;
+  const cloud = noData(device.cloud)
+    ? features?.cloudLink && "unknown"
+    : device.cloud
+      ? device.cloud.connected
         ? "on"
-        : "off"
-    : null;
+        : device.cloud.on
+          ? "wait"
+          : "off"
+      : null;
+  const ble = noData(device.ble)
+    ? features?.ble && "unknown"
+    : device.ble
+      ? device.ble.mode === "on"
+        ? "on"
+        : device.ble.mode === "trial"
+          ? "wait"
+          : "off"
+      : null;
+  const keypad = noData(device.keypad)
+    ? "unknown"
+    : device.keypad
+      ? device.keypad.tamper
+        ? "bad"
+        : device.keypad.online
+          ? "on"
+          : "off"
+      : null;
   const items = [
     [
       "Keypad",
@@ -145,8 +213,8 @@ export function StatusIcons({ device }) {
       "M5 4h14v16H5zM9 8h.01M12 8h.01M15 8h.01M9 12h.01M12 12h.01M15 12h.01M9 16h6",
       KEYPAD_TEXT,
     ],
-    ["Cloud", cloud, "M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"],
-    ["Bluetooth", ble, "m7 7 10 10-5 5V2l5 5L7 17"],
+    ["Cloud", cloud, CLOUD_ICON],
+    ["Bluetooth", ble, BLE_ICON],
   ].filter(([, s]) => s);
   if (!items.length) return null;
   return (
@@ -179,7 +247,7 @@ export function StatusIcons({ device }) {
   );
 }
 
-export function GateHeader({ device }) {
+export function GateHeader({ device, ble, route, onRoute }) {
   const t = useT();
   return (
     <div className="gate-head">
@@ -201,7 +269,15 @@ export function GateHeader({ device }) {
       </Link>
       <div className="gate-title">
         <h1>{device.name}</h1>
-        <StatusIcons device={device} />
+        <div className="gate-links">
+          <RoutePicker
+            device={device}
+            ble={ble}
+            route={route}
+            onRoute={onRoute}
+          />
+          <StatusIcons device={device} />
+        </div>
       </div>
       <span className="muted">
         {[
@@ -218,16 +294,33 @@ export function GateHeader({ device }) {
   );
 }
 
-export default function StatusCard({ device, ble }) {
+export default function StatusCard({ device, ble = {}, route }) {
   const [cloudOpen, { isLoading, error: cloudError }] = useOpenDeviceMutation();
   const via = device.viaBluetooth;
-  const busy = via ? ble.busy : isLoading;
-  const error = via ? null : cloudError;
+  const overBle = route === "bluetooth";
+  const connecting = ble.state === "connecting";
+  const busy = ble.busy || connecting || isLoading;
+  const noStatus = overBle && !via && device.status === "unknown";
+  const error = overBle ? null : cloudError;
   const said = ble.said;
-  const open = () => (via ? ble.open() : cloudOpen(device.id));
-  const offline = device.status === "offline";
+  const open = () => (overBle ? ble.open() : cloudOpen(device.id));
+  const offline = device.status === "offline" && !overBle;
   const look = useLook(device);
   const t = useT();
+  const minutes = openMinutes(device);
+  const title = t(
+    connecting
+      ? "Connecting…"
+      : noStatus
+        ? "Not connected"
+        : device.status === "unknown" && device.doorNote
+          ? DOOR_UNKNOWN
+          : minutes
+            ? "Open for {n} min"
+            : (TITLE[device.status] ?? "Checking…"),
+    { n: minutes },
+  );
+  const event = eventText(device, t);
   return (
     <div className="status-card">
       <div
@@ -238,16 +331,21 @@ export default function StatusCard({ device, ble }) {
         <DoorPicture open={look.openIcon} size={112} />
       </div>
       <div className="status-card-text" aria-live="polite">
-        <span className="status-title">
-          {t(TITLE[device.status] ?? "Checking…")}
-        </span>
-        <span className="muted">{eventText(device, t)}</span>
+        <span className="status-title">{title}</span>
+        {!connecting && !noStatus && event !== title && (
+          <span className="muted">{event}</span>
+        )}
+        {device.linkError && !overBle && (
+          <span className="error small" role="alert">
+            {t(device.linkError)}
+          </span>
+        )}
         {device.ringing && (
           <span className="small">
             {t("The keypad is ringing for a visitor")}
           </span>
         )}
-        {via && !device.cloud.connected && (
+        {via && device.gateOffline && (
           <span className="small">
             {t("The gate is offline, using Bluetooth")}
           </span>
@@ -273,6 +371,15 @@ export default function StatusCard({ device, ble }) {
             {t(errorMessage(error, "Could not open"))}
           </span>
         )}
+        {overBle && ble.state === "off" && !ble.once && !ble.busy && (
+          <button
+            type="button"
+            className="btn btn-sm btn-outline"
+            onClick={ble.connect}
+          >
+            {t("Connect")}
+          </button>
+        )}
       </div>
       <OpenControl
         name={device.name}
@@ -286,11 +393,10 @@ export default function StatusCard({ device, ble }) {
             disabled={offline || busy}
             onClick={open}
           >
-            {offline ? t("Offline") : busy ? t("Opening…") : t("Open")}
+            {ble.busy || isLoading ? t("Opening…") : t("Open")}
           </button>
         }
       />
-      {!via && <BluetoothOpen device={device} ble={ble} />}
     </div>
   );
 }

@@ -741,11 +741,30 @@ export default {
   "Renter ended ": "انتهى مستأجر",
   "Issued Bluetooth pass": "إصدار تصريح بلوتوث",
   // phase 3
-  "Open over Bluetooth": "فتح بالبلوتوث",
+  Local: "محلي",
+  Connect: "اتصال",
+  "Could not connect over Bluetooth": "تعذر الاتصال بالبلوتوث",
+  "This gate can't show live status over Bluetooth. Open still works.":
+    "لا يمكن لهذه البوابة عرض الحالة المباشرة عبر البلوتوث. الفتح ما زال يعمل.",
+  "{name} (not available)": "{name} (غير متاح)",
   "Connecting…": "جارٍ الاتصال…",
   "Opened over Bluetooth": "تم الفتح بالبلوتوث",
   "via Bluetooth": "عبر البلوتوث",
   "The gate is offline, using Bluetooth": "البوابة غير متصلة بالإنترنت، يتم استخدام البلوتوث",
+  "Connect over Bluetooth to see the activity.":
+    "اتصل بالبلوتوث لعرض النشاط.",
+  "Could not read the activity over Bluetooth. Try again.":
+    "تعذر قراءة النشاط عبر البلوتوث. حاول مرة أخرى.",
+  "Load more": "تحميل المزيد",
+  "Only the installer can change this.": "الفني فقط يمكنه تغيير هذا.",
+  "Door status unknown": "حالة الباب غير معروفة",
+  "Use app login": "استخدام دخول التطبيق",
+  "Restart, WiFi and Bluetooth on/off need installer":
+    "إعادة التشغيل والواي فاي وتشغيل البلوتوث تحتاج إلى الفني",
+  "The gate's admin login can't change this any more. Switch to the app login in Settings":
+    "دخول admin للبوابة لم يعد يستطيع تغيير هذا. انتقل إلى دخول التطبيق من الإعدادات",
+  "During quiet hours the keypad stays silent for most alarms. Forced door and keypad tamper still sound, unless changed on the gate. Every alarm still shows in the app.":
+    "خلال ساعات الهدوء تبقى لوحة المفاتيح صامتة لمعظم الإنذارات. فتح الباب بالقوة والعبث باللوحة يصدران صوتًا ما لم يتم تغيير ذلك على البوابة. كل الإنذارات تظهر في التطبيق.",
   "Bluetooth disconnected": "انقطع اتصال البلوتوث",
   "This gate has no door sensor": "لا يوجد حساس باب لهذه البوابة",
   "Door sensor not heard": "لا توجد قراءة من حساس الباب",
@@ -756,6 +775,7 @@ export default {
   "Could not open over Bluetooth": "تعذر الفتح بالبلوتوث",
   "Issued Bluetooth pass": "إصدار تصريح بلوتوث",
   "App users": "مستخدمو التطبيق",
+  "Open for {n} min": "مفتوح منذ {n} دقيقة",
   "Open for over a minute": "مفتوح منذ أكثر من دقيقة",
   "A door sensor is fitted": "يوجد حساس للباب",
   "A forced door, keypad tamper and keypad lockout sound at the gate; other alarms only notify. You can change each alarm later in Settings.": "فتح الباب بالقوة والعبث بلوحة المفاتيح وقفلها تُطلق صوتًا عند البوابة؛ باقي الإنذارات إشعارات فقط. يمكنك تغيير كل إنذار لاحقًا من الإعدادات.",

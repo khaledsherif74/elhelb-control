@@ -43,7 +43,6 @@ export async function sign(passKey, text) {
   return toB64u(new Uint8Array(mac));
 }
 
-// Gates that send no nonce (v28.1) still get the time-signed form.
 export async function openMessage({ pass, passKey, gate }, { n, t }) {
   return n
     ? `${pass}\nN:${n}\n${await sign(passKey, `BLE\n${gate}\n${n}`)}`
@@ -151,7 +150,6 @@ export async function connectGate(gate, { allowChooser = true } = {}) {
       optionalServices: [SERVICE],
     })
     .catch((err) => {
-      // Cancelled faster than a person can: this browser has no device list.
       if (err.name === "NotFoundError" && Date.now() - asked < 1000)
         throw new Error("no chooser");
       throw err;

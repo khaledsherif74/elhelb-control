@@ -20,7 +20,6 @@ const parse = (text) => {
   }
 };
 
-// Resolves with the first notification that `pick` accepts.
 function nextValue(char, pick, timeoutMs) {
   const next = new Promise((resolve, reject) => {
     const done = () => {
@@ -39,7 +38,7 @@ function nextValue(char, pick, timeoutMs) {
     }, timeoutMs);
     char.addEventListener("characteristicvaluechanged", listen);
   });
-  next.catch(() => {}); // a failed write is reported instead
+  next.catch(() => {});
   return next;
 }
 
@@ -52,7 +51,6 @@ export async function startSession(
   let seq = 0;
   let keepAlive;
   let queue = Promise.resolve();
-  // Chrome allows one Bluetooth operation at a time.
   const inTurn = (fn) => {
     const run = queue.then(fn);
     queue = run.catch(() => {});
@@ -104,7 +102,6 @@ export async function startSession(
         }
       });
     status.addEventListener("characteristicvaluechanged", (e) => {
-      // A notification is cut when the phone got a small MTU: read it whole.
       if (!reading && !show(e.target.value)) refresh().catch(() => {});
     });
     phone.addEventListener("gattserverdisconnected", ended);
@@ -114,7 +111,7 @@ export async function startSession(
     const request = (ep, args = {}) =>
       inTurn(async () => {
         const nonce = n ?? (await readInfo(service)).n;
-        n = null; // spent, whatever happens next
+        n = null;
         const id = `r${++seq}`;
         const json = JSON.stringify({ id, ep, args });
         const mac = await sign(passKey, `BLE-REQ\n${gate}\n${nonce}\n${json}`);
