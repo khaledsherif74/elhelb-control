@@ -8,12 +8,14 @@ import Residents from "./Residents";
 import HistoryTab from "./HistoryTab";
 import PeopleTab from "./PeopleTab";
 import { canDo } from "./can";
+import { bleView, useBleSession } from "./useBleSession";
 import { useT } from "../../i18n";
 
 export default function GatePage() {
   const id = Number(useParams().id);
   const { data: device, error, isLoading } = useGetDeviceQuery(id);
   const [tab, setTab] = useState(null);
+  const ble = useBleSession(id);
   const t = useT();
 
   if (isLoading)
@@ -29,6 +31,7 @@ export default function GatePage() {
       </p>
     );
 
+  const shown = ble.status ? bleView(device, ble.status) : device;
   const appUsers =
     !!device.gateId &&
     canDo(device, "inviteResidents", "createRenter", "extendRenter");
@@ -44,10 +47,10 @@ export default function GatePage() {
   if (!TABS.length)
     return (
       <section className="stack">
-        <GateHeader device={device} />
+        <GateHeader device={shown} />
         <div className="gate-layout">
           <aside className="gate-side">
-            <StatusCard device={device} />
+            <StatusCard device={shown} ble={ble} />
           </aside>
         </div>
       </section>
@@ -55,11 +58,11 @@ export default function GatePage() {
 
   return (
     <section className="stack">
-      <GateHeader device={device} />
+      <GateHeader device={shown} />
       <GateWarnings device={device} />
       <div className="gate-layout">
         <aside className="gate-side">
-          <StatusCard device={device} />
+          <StatusCard device={shown} ble={ble} />
         </aside>
         <div className="gate-main">
           <div role="tablist" className="tabs">

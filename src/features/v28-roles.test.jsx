@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { mockFetch, renderApp, device } from "../test/utils";
 import { webcrypto } from "node:crypto";
 import {
-  sign,
+  openMessage,
   openOverBluetooth,
   savedPass,
   savePass,
@@ -195,17 +195,24 @@ describe("roles in the app", () => {
 });
 
 describe("Bluetooth open", () => {
-  test("the signature matches HMAC-SHA256 over the request line", async () => {
+  test("signs the one-time code, or the time for a gate that sends none", async () => {
     vi.stubGlobal("crypto", webcrypto);
     const passKey = Buffer.from("k".repeat(32)).toString("base64url");
     const { createHmac } = await import("node:crypto");
-    const expected = createHmac("sha256", Buffer.from("k".repeat(32)))
-      .update("POST\n/api/open\n1700000000")
-      .digest("base64url");
-    expect(await sign(passKey, 1700000000)).toBe(expected);
+    const mac = (text) =>
+      createHmac("sha256", Buffer.from("k".repeat(32)))
+        .update(text)
+        .digest("base64url");
+    const p = { pass: "a.b", passKey, gate: "gc-e465b8f46f78" };
+    expect(await openMessage(p, { n: "xyz", t: 1700000000 })).toBe(
+      `a.b\nN:xyz\n${mac("BLE\ngc-e465b8f46f78\nxyz")}`,
+    );
+    expect(await openMessage(p, { t: 1700000000 })).toBe(
+      `a.b\n1700000000\n${mac("POST\n/api/open\n1700000000")}`,
+    );
   });
 
-  test("writes pass, time and signature, reads the result and disconnects", async () => {
+  test("writes pass, one-time code and signature, reads the result and disconnects", async () => {
     vi.stubGlobal("crypto", webcrypto);
     let written;
     const listeners = {};
@@ -223,9 +230,17 @@ describe("Bluetooth open", () => {
         );
       },
     };
+    const info = {
+      readValue: async () =>
+        new TextEncoder().encode('{"t":1797913419,"p":2,"n":"abc"}'),
+    };
     const service = {
       getCharacteristic: async (uuid) =>
-        uuid.includes("0003") ? result : open,
+        uuid.startsWith("6b8f0004")
+          ? info
+          : uuid.includes("0003")
+            ? result
+            : open,
     };
     const phone = {
       gatt: {
@@ -245,11 +260,8 @@ describe("Bluetooth open", () => {
     });
     expect(r).toEqual({ ok: true });
     expect(written.split("\n")).toHaveLength(3);
-    expect(written.startsWith("aaa.bbb\n")).toBe(true);
+    expect(written.startsWith("aaa.bbb\nN:abc\n")).toBe(true);
     expect(phone.gatt.disconnect).toHaveBeenCalled();
-    expect(
-      navigator.bluetooth.requestDevice.mock.calls[0][0].filters[0].namePrefix,
-    ).toBe("Gate-f46f78");
   });
 
   test("a failed connect is retried on the gate already picked: one chooser, one write", async () => {
@@ -320,7 +332,7 @@ describe("Bluetooth open", () => {
 describe("Bluetooth connect to a remembered gate", () => {
   const chooserGate = { gatt: { connect: async () => "server" } };
 
-  test("not heard lately: no blind connect, straight to the chooser (by name only)", async () => {
+  test("not heard lately: no blind connect, straight to the chooser (by gate id, or the old name)", async () => {
     const remembered = {
       name: "Gate-f46f78",
       addEventListener: () => {},
@@ -333,11 +345,21 @@ describe("Bluetooth connect to a remembered gate", () => {
         requestDevice: vi.fn(async () => chooserGate),
       },
     });
-    const c = await connectGate("Gate-f46f78");
+    const c = await connectGate("gc-e465b8f46f78");
     expect(remembered.gatt.connect).not.toHaveBeenCalled();
     expect(c.phone).toBe(chooserGate);
     const opts = navigator.bluetooth.requestDevice.mock.calls[0][0];
-    expect(opts.filters).toEqual([{ namePrefix: "Gate-f46f78" }]);
+    expect(opts.filters).toEqual([
+      {
+        manufacturerData: [
+          {
+            companyIdentifier: 0xffff,
+            dataPrefix: new Uint8Array([0xe4, 0x65, 0xb8, 0xf4, 0x6f, 0x78]),
+          },
+        ],
+      },
+      { namePrefix: "Gate-f46f78" },
+    ]);
     expect(opts.optionalServices).toHaveLength(1);
   });
 
@@ -360,8 +382,24 @@ describe("Bluetooth connect to a remembered gate", () => {
         requestDevice: async () => (order.push("chooser"), chooserGate),
       },
     });
-    await connectGate("Gate-f46f78");
+    await connectGate("gc-e465b8f46f78");
     expect(order).toEqual(["disconnect", "chooser"]);
+  });
+
+  test("a gate picked once is remembered by its phone id, whatever its name", async () => {
+    const picked = {
+      id: "phone-1",
+      name: "Gate Controller-E465B8F46F78",
+      gatt: { connect: async () => "server", disconnect: vi.fn() },
+    };
+    const requestDevice = vi.fn(async () => picked);
+    const getDevices = vi.fn(async () => []);
+    vi.stubGlobal("navigator", { bluetooth: { getDevices, requestDevice } });
+    await connectGate("gc-e465b8f46f78");
+    getDevices.mockResolvedValue([{ id: "other", name: "x" }, picked]);
+    expect((await connectGate("gc-e465b8f46f78")).phone).toBe(picked);
+    expect(requestDevice).toHaveBeenCalledTimes(1);
+    localStorage.removeItem("gate-ble:gc-e465b8f46f78");
   });
 
   test("heard and reachable: opens without the chooser", async () => {
@@ -375,7 +413,7 @@ describe("Bluetooth connect to a remembered gate", () => {
     vi.stubGlobal("navigator", {
       bluetooth: { getDevices: async () => [remembered], requestDevice },
     });
-    const c = await connectGate("Gate-f46f78");
+    const c = await connectGate("gc-e465b8f46f78");
     expect(c.server).toBe("server");
     expect(requestDevice).not.toHaveBeenCalled();
   });

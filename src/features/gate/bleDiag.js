@@ -1,4 +1,4 @@
-import { connectGate, sign, SERVICE, OPEN, RESULT, INFO } from "./bleOpen";
+import { connectGate, openMessage, SERVICE, OPEN, RESULT } from "./bleOpen";
 
 const now = () => Math.round(performance.now());
 
@@ -11,7 +11,7 @@ export async function withGate(gateUid, fn) {
     let phone;
     let service;
     try {
-      const c = await connectGate(`Gate-${gateUid.slice(-6)}`);
+      const c = await connectGate(gateUid);
       phone = c.phone;
       mark(attempt > 1 ? `connected (try ${attempt})` : "connected");
       service = await c.server.getPrimaryService(SERVICE);
@@ -33,14 +33,11 @@ export async function withGate(gateUid, fn) {
   throw lastErr;
 }
 
-export async function readInfo(service) {
-  const raw = await (await service.getCharacteristic(INFO)).readValue();
-  return JSON.parse(new TextDecoder().decode(raw));
-}
-
-export async function makeMessage({ pass, passKey, time }) {
-  return `${pass.trim()}\n${time}\n${await sign(passKey.trim(), time)}`;
-}
+export const makeMessage = ({ pass, passKey, gate, time, n }) =>
+  openMessage(
+    { pass: pass.trim(), passKey: passKey.trim(), gate },
+    { n, t: time },
+  );
 
 export async function sendRaw(service, message, mark, timeoutMs = 10000) {
   const result = await service.getCharacteristic(RESULT);

@@ -74,7 +74,8 @@ export function eventText(device, t) {
     return device.lastSeenAt
       ? t("No connection since {time}", { time: hhmm(device.lastSeenAt) })
       : t("No connection");
-  if (device.status === "unknown") return t("Checking connection…");
+  if (device.status === "unknown")
+    return t(device.doorNote ?? "Checking connection…");
   if (device.status === "unlocked")
     return t("Lock released, the gate has not been pushed open");
   const e = device.last;

@@ -6,32 +6,23 @@ import DoorPicture from "../../components/DoorPicture";
 import { useLook, eventText } from "../devices/statusLook";
 import { useT } from "../../i18n";
 import OpenControl from "../../components/OpenControl";
-import { useTamperOkMutation, useIssuePassMutation } from "./gateApi";
+import { useTamperOkMutation } from "./gateApi";
 import { confirmAction } from "../../components/AskHost";
 import { canDo } from "./can";
-import {
-  bleSupported,
-  openOverBluetooth,
-  savedPass,
-  savePass,
-} from "./bleOpen";
+import { openOverBluetooth } from "./bleOpen";
+import { canUseBle, useBlePass } from "./useBleSession";
 
-function BluetoothOpen({ device }) {
+function BluetoothOpen({ device, ble }) {
   const t = useT();
-  const [issue] = useIssuePassMutation();
+  const getPass = useBlePass();
   const [state, setState] = useState({
     busy: false,
     cool: false,
     text: "",
     bad: false,
   });
-  if (
-    device.adminView ||
-    !device.gateId ||
-    !device.rules?.features?.ble ||
-    !bleSupported()
-  )
-    return null;
+  if (!canUseBle(device)) return null;
+  const connecting = ble.state === "connecting";
 
   const finish = (next) => {
     setState({ ...next, busy: false, cool: true });
@@ -42,16 +33,7 @@ function BluetoothOpen({ device }) {
     setState({ busy: true, cool: false, text: "", bad: false });
     const started = Date.now();
     try {
-      let p = savedPass(device.id);
-      if (!p) {
-        try {
-          p = await issue(device.id).unwrap();
-          savePass(device.id, p);
-        } catch {
-          throw new Error("offline");
-        }
-      }
-      const r = await openOverBluetooth(p);
+      const r = await openOverBluetooth(await getPass(device.id));
       finish({
         bad: !r.ok,
         text: r.ok
@@ -79,11 +61,24 @@ function BluetoothOpen({ device }) {
       <button
         type="button"
         className="btn btn-outline open-wide"
-        disabled={state.busy || state.cool}
+        disabled={state.busy || state.cool || connecting}
         onClick={go}
       >
         {state.busy ? t("Connecting…") : t("Open over Bluetooth")}
       </button>
+      <button
+        type="button"
+        className="btn btn-sm btn-outline"
+        disabled={state.busy || connecting}
+        onClick={ble.connect}
+      >
+        {connecting ? t("Connecting…") : t("Live status over Bluetooth")}
+      </button>
+      {ble.text && (
+        <span className="error small" role="alert">
+          {ble.text}
+        </span>
+      )}
       {state.text && (
         <span
           className={state.bad ? "error small" : "ok-text"}
@@ -273,8 +268,10 @@ export function GateHeader({ device }) {
       <span className="muted">
         {[
           device.location?.name,
-          t(device.status === "offline" ? "offline" : "online"),
-          device.linked && t("cloud link"),
+          device.viaBluetooth
+            ? t("via Bluetooth")
+            : t(device.status === "offline" ? "offline" : "online"),
+          !device.viaBluetooth && device.linked && t("cloud link"),
         ]
           .filter(Boolean)
           .join(" · ")}
@@ -283,8 +280,22 @@ export function GateHeader({ device }) {
   );
 }
 
-export default function StatusCard({ device }) {
-  const [open, { isLoading, error }] = useOpenDeviceMutation();
+export default function StatusCard({ device, ble }) {
+  const [cloudOpen, { isLoading, error: cloudError }] = useOpenDeviceMutation();
+  const [said, setSaid] = useState(null);
+  const [bleBusy, setBleBusy] = useState(false);
+  const via = device.viaBluetooth;
+  const busy = isLoading || bleBusy;
+  const error = via ? null : cloudError;
+  const open = async () => {
+    if (!via) return cloudOpen(device.id);
+    setBleBusy(true);
+    setSaid(null);
+    const r = await ble.open();
+    setSaid(r);
+    setBleBusy(false);
+    if (!r.bad) setTimeout(() => setSaid(null), 4000);
+  };
   const offline = device.status === "offline";
   const look = useLook(device);
   const t = useT();
@@ -307,6 +318,27 @@ export default function StatusCard({ device }) {
             {t("The keypad is ringing for a visitor")}
           </span>
         )}
+        {via && !device.cloud.connected && (
+          <span className="small">
+            {t("The gate is offline, using Bluetooth")}
+          </span>
+        )}
+        {device.doorNote && device.status !== "unknown" && (
+          <span className="small">{t(device.doorNote)}</span>
+        )}
+        {via && device.alarms > 0 && canDo(device, "handleAlarms") && (
+          <span className="error small">
+            {t("Alarms waiting: {n}", { n: device.alarms })}
+          </span>
+        )}
+        {via && said && (
+          <span
+            className={said.bad ? "error" : "ok-text"}
+            role={said.bad ? "alert" : "status"}
+          >
+            {said.text}
+          </span>
+        )}
         {error && (
           <span className="error" role="alert">
             {t(errorMessage(error, "Could not open"))}
@@ -316,20 +348,20 @@ export default function StatusCard({ device }) {
       <OpenControl
         name={device.name}
         disabled={offline}
-        busy={isLoading}
-        onOpen={() => open(device.id)}
+        busy={busy}
+        onOpen={open}
         tapButton={
           <button
             className="btn btn-primary open-wide"
             aria-label={t("Open {name}", { name: device.name })}
-            disabled={offline || isLoading}
-            onClick={() => open(device.id)}
+            disabled={offline || busy}
+            onClick={open}
           >
-            {offline ? t("Offline") : isLoading ? t("Opening…") : t("Open")}
+            {offline ? t("Offline") : busy ? t("Opening…") : t("Open")}
           </button>
         }
       />
-      <BluetoothOpen device={device} />
+      {!via && <BluetoothOpen device={device} ble={ble} />}
     </div>
   );
 }

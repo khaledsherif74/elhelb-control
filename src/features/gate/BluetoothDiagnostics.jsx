@@ -1,11 +1,11 @@
 import { useState } from "react";
 import {
   makeMessage,
-  readInfo,
   savedPasses,
   sendRaw,
   withGate,
 } from "./bleDiag";
+import { readInfo } from "./bleOpen";
 import { useGetMeQuery } from "../auth/authApi";
 import NotFound from "../../pages/NotFound";
 
@@ -76,7 +76,7 @@ function Diagnostics() {
         marks = r.marks;
       }
       time += Number(offset) || 0;
-      const message = await makeMessage({ pass, passKey, time });
+      const message = await makeMessage({ pass, passKey, gate, time });
       setStored({ message, time, at: Date.now() });
       say(
         `signed for time ${time} (${source} clock ${offset >= 0 ? "+" : ""}${offset} s) [${marks.join(", ")}]`,
@@ -97,14 +97,18 @@ function Diagnostics() {
     run("open", async () => {
       need();
       const { value, marks } = await withGate(gate, async (service, mark) => {
-        const time = (await readInfo(service)).t;
+        const { t, n } = await readInfo(service);
+        const shift = Number(offset) || 0;
         mark("info");
         return sendRaw(
           service,
           await makeMessage({
             pass,
             passKey,
-            time: time + (Number(offset) || 0),
+            gate,
+            time: t + shift,
+            // An offset tests the gate clock check, which only the time form has.
+            n: shift ? undefined : n,
           }),
           mark,
         );
