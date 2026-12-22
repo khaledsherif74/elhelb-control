@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Link } from "react-router";
 import { useOpenDeviceMutation } from "../devices/devicesApi";
 import { errorMessage } from "../../app/api";
@@ -9,84 +8,24 @@ import OpenControl from "../../components/OpenControl";
 import { useTamperOkMutation } from "./gateApi";
 import { confirmAction } from "../../components/AskHost";
 import { canDo } from "./can";
-import { openOverBluetooth } from "./bleOpen";
-import { canUseBle, useBlePass } from "./useBleSession";
+import { canUseBle } from "./useBleSession";
 
 function BluetoothOpen({ device, ble }) {
   const t = useT();
-  const getPass = useBlePass();
-  const [state, setState] = useState({
-    busy: false,
-    cool: false,
-    text: "",
-    bad: false,
-  });
   if (!canUseBle(device)) return null;
-  const connecting = ble.state === "connecting";
-
-  const finish = (next) => {
-    setState({ ...next, busy: false, cool: true });
-    setTimeout(() => setState((s) => ({ ...s, cool: false })), 4000);
-  };
-
-  const go = async () => {
-    setState({ busy: true, cool: false, text: "", bad: false });
-    try {
-      const r = await openOverBluetooth(await getPass(device.id));
-      finish({
-        bad: !r.ok,
-        text: r.ok
-          ? t("Opened over Bluetooth")
-          : t("The gate said: {reason}", { reason: r.reason }),
-      });
-    } catch (err) {
-      const cancelled = err?.name === "NotFoundError";
-      const noChooser = err?.message === "no chooser";
-      finish({
-        bad: !cancelled,
-        text: noChooser
-          ? t("This browser can't show nearby gates. Use Chrome or Edge.")
-          : cancelled
-            ? ""
-            : err.message === "offline"
-              ? t("Get online once to prepare Bluetooth for this gate.")
-              : t("Could not open over Bluetooth"),
-      });
-    }
-  };
-
   return (
-    <>
-      <button
-        type="button"
-        className="btn btn-outline open-wide"
-        disabled={state.busy || state.cool || connecting}
-        onClick={go}
-      >
-        {state.busy ? t("Connecting…") : t("Open over Bluetooth")}
-      </button>
-      <button
-        type="button"
-        className="btn btn-sm btn-outline"
-        disabled={state.busy || connecting}
-        onClick={ble.connect}
-      >
-        {connecting ? t("Connecting…") : t("Live status over Bluetooth")}
-      </button>
-      {ble.text && (
-        <span className="error small" role="alert">
-          {ble.text}
-        </span>
-      )}
-      {state.text && (
-        <span
-          className={state.bad ? "error small" : "ok-text"}
-          role={state.bad ? "alert" : "status"}
-        >
-          {state.text}
-        </span>
-      )}
-    </>
+    <button
+      type="button"
+      className="btn btn-outline open-wide"
+      disabled={ble.busy}
+      onClick={ble.open}
+    >
+      {ble.state === "connecting"
+        ? t("Connecting…")
+        : ble.busy
+          ? t("Opening…")
+          : t("Open over Bluetooth")}
+    </button>
   );
 }
 
@@ -281,24 +220,11 @@ export function GateHeader({ device }) {
 
 export default function StatusCard({ device, ble }) {
   const [cloudOpen, { isLoading, error: cloudError }] = useOpenDeviceMutation();
-  const [said, setSaid] = useState(null);
-  const [bleBusy, setBleBusy] = useState(false);
   const via = device.viaBluetooth;
-  const busy = isLoading || bleBusy;
+  const busy = via ? ble.busy : isLoading;
   const error = via ? null : cloudError;
-  const open = async () => {
-    if (!via) return cloudOpen(device.id);
-    setBleBusy(true);
-    setSaid(null);
-    const r = await ble.open();
-    setSaid(r);
-    if (r.bad) return setBleBusy(false);
-    // Stays off while the lock is released, so extra taps don't open again.
-    setTimeout(() => {
-      setSaid(null);
-      setBleBusy(false);
-    }, 4000);
-  };
+  const said = ble.said;
+  const open = () => (via ? ble.open() : cloudOpen(device.id));
   const offline = device.status === "offline";
   const look = useLook(device);
   const t = useT();
@@ -334,7 +260,7 @@ export default function StatusCard({ device, ble }) {
             {t("Alarms waiting: {n}", { n: device.alarms })}
           </span>
         )}
-        {via && said && (
+        {said && (
           <span
             className={said.bad ? "error" : "ok-text"}
             role={said.bad ? "alert" : "status"}

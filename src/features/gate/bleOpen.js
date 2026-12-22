@@ -196,9 +196,9 @@ export async function connectService(gate, tries = 4, known = null) {
 
 export async function openOverBluetooth(
   { pass, passKey, gate },
-  timeoutMs = 10000,
+  { phone: known, timeoutMs = 10000 } = {},
 ) {
-  const { phone, service } = await connectService(gate);
+  const { phone, service } = await connectService(gate, 4, known);
 
   try {
     let t = Math.floor(Date.now() / 1000);

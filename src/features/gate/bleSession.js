@@ -137,6 +137,7 @@ export async function startSession(
     return { phone, request, close };
   } catch (err) {
     close();
+    err.phone = phone;
     throw err;
   }
 }

@@ -32,7 +32,7 @@ function fakeGate({ p = 2, hello = "ok", split = false, mute = false } = {}) {
   let nonce = 0;
   let status = CLOSED;
   let whole = "";
-  const g = { opens: 0, reqs: [], reads: 0 };
+  const g = { opens: 0, onceOpens: 0, reqs: [], reads: 0 };
   const bytes = (text) => new TextEncoder().encode(text);
   const char = (over = {}) =>
     Object.assign(new EventTarget(), { startNotifications: async () => {} }, over);
@@ -42,6 +42,14 @@ function fakeGate({ p = 2, hello = "ok", split = false, mute = false } = {}) {
     c.dispatchEvent(e);
   };
   const c = {
+    2: char({
+      writeValueWithResponse: async (b) => {
+        const [, , sig] = new TextDecoder().decode(b).split("\n");
+        const good = sig === mac(`BLE\n${GATE}\nn${nonce}`);
+        if (good) g.onceOpens++;
+        notify(c[3], good ? "ok" : "no: Wrong signature");
+      },
+    }),
     3: char(),
     4: char({
       readValue: async () =>
@@ -185,17 +193,24 @@ describe("gate page over Bluetooth", () => {
     return calls;
   };
 
-  test("cloud down: shows live status, opens over the session, ends when hidden", async () => {
+  const tap = async (user) =>
+    user.click(
+      await screen.findByRole("button", { name: "Open over Bluetooth" }),
+    );
+
+  test("one tap connects, opens once, then shows live status until hidden", async () => {
     const user = userEvent.setup();
     const g = fakeGate();
     const calls = show();
-    await user.click(
-      await screen.findByRole("button", { name: "Live status over Bluetooth" }),
-    );
-    expect(await screen.findByText(/via Bluetooth/)).toBeInTheDocument();
+    await tap(user);
+    expect(await screen.findByText("Opened over Bluetooth")).toBeInTheDocument();
+    expect(screen.getByText(/via Bluetooth/)).toBeInTheDocument();
     expect(
       screen.getByText("The gate is offline, using Bluetooth"),
     ).toBeInTheDocument();
+    const main = () => screen.getByRole("button", { name: "Open Main Gate" });
+    await user.click(main());
+    expect(g.opens).toBe(1);
 
     act(() => g.push({ door: "ajar", open_since: 90, alarm: 2 }));
     expect(
@@ -203,54 +218,74 @@ describe("gate page over Bluetooth", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Alarms waiting: 2")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Open Main Gate" }));
-    expect(await screen.findByText("Opened over Bluetooth")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Open Main Gate" }));
-    expect(g.opens).toBe(1);
-    await waitFor(
-      () =>
-        expect(
-          screen.getByRole("button", { name: "Open Main Gate" }),
-        ).toBeEnabled(),
-      { timeout: 4500 },
-    );
+    await waitFor(() => expect(main()).toBeEnabled(), { timeout: 4500 });
+    await user.click(main());
+    await waitFor(() => expect(g.opens).toBe(2));
+    expect(navigator.bluetooth.requestDevice).toHaveBeenCalledTimes(1);
     expect(calls).not.toContain("POST /api/devices/1/open");
 
     const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
     act(() => void document.dispatchEvent(new Event("visibilitychange")));
     hidden.mockRestore();
     expect(g.phone.gatt.connected).toBe(false);
-    expect(
-      await screen.findByRole("button", { name: "Live status over Bluetooth" }),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/via Bluetooth/)).toBeNull();
   }, 10000);
 
-  test("a browser without a device list says so on both buttons", async () => {
+  test("an older gate opens once without a session, and the list shows once", async () => {
+    const user = userEvent.setup();
+    const g = fakeGate({ p: 1 });
+    show();
+    await tap(user);
+    expect(await screen.findByText("Opened over Bluetooth")).toBeInTheDocument();
+    expect(g.onceOpens).toBe(1);
+    expect(g.reqs).toEqual([]);
+    expect(navigator.bluetooth.requestDevice).toHaveBeenCalledTimes(1);
+    expect(g.phone.gatt.connected).toBe(false);
+  });
+
+  test("leaving the page while connecting opens nothing", async () => {
+    const user = userEvent.setup();
+    const g = fakeGate();
+    show();
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    await tap(user);
+    await waitFor(() => expect(g.phone.gatt.disconnect).toHaveBeenCalled());
+    hidden.mockRestore();
+    expect(g.reqs).toEqual([]);
+  });
+
+  test("a refused pass says why and opens nothing", async () => {
+    const user = userEvent.setup();
+    const g = fakeGate({ hello: "no: Pass expired" });
+    show();
+    await tap(user);
+    expect(
+      await screen.findByText("The gate said: Pass expired"),
+    ).toBeInTheDocument();
+    expect(g.reqs).toEqual([]);
+  });
+
+  test("a browser without a device list says so", async () => {
     const user = userEvent.setup();
     fakeGate();
     navigator.bluetooth.requestDevice = async () => {
       throw new DOMException("User cancelled", "NotFoundError");
     };
     show();
-    const text = "This browser can't show nearby gates. Use Chrome or Edge.";
-    await user.click(
-      await screen.findByRole("button", { name: "Live status over Bluetooth" }),
-    );
-    expect(await screen.findAllByText(text)).toHaveLength(1);
-    await user.click(
-      screen.getByRole("button", { name: "Open over Bluetooth" }),
-    );
-    await waitFor(() => expect(screen.getAllByText(text)).toHaveLength(2));
+    await tap(user);
+    expect(
+      await screen.findByText(
+        "This browser can't show nearby gates. Use Chrome or Edge.",
+      ),
+    ).toBeInTheDocument();
   });
 
   test("a lost connection falls back to the cloud status and says so", async () => {
     const user = userEvent.setup();
     const g = fakeGate();
     show();
-    await user.click(
-      await screen.findByRole("button", { name: "Live status over Bluetooth" }),
-    );
-    await screen.findByText(/via Bluetooth/);
+    await tap(user);
+    await screen.findByText("Opened over Bluetooth");
     act(() => g.phone.gatt.disconnect());
     expect(await screen.findByText("Bluetooth disconnected")).toBeInTheDocument();
     expect(screen.queryByText(/via Bluetooth/)).toBeNull();
