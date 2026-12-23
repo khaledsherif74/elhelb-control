@@ -1,8 +1,12 @@
 import { api } from "../../app/api";
 
 const residents = ({ deviceId }) => [{ type: "Residents", id: deviceId }];
+const people = (a) => [...residents(a), "Device"];
+const person = ({ deviceId, key }) => `${base(deviceId)}/people/${key}`;
 const guests = ({ deviceId }) => [{ type: "GuestPins", id: deviceId }];
 const base = (deviceId) => `/devices/${deviceId}`;
+const owner = (deviceId, residentId) =>
+  `${base(deviceId)}/${residentId === "installer" ? "installer" : `residents/${residentId}`}`;
 
 const gateApi = api.injectEndpoints({
   endpoints: (b) => ({
@@ -32,6 +36,23 @@ const gateApi = api.injectEndpoints({
     getLog: b.query({
       query: (id) => `${base(id)}/log`,
       providesTags: (_r, _e, id) => [{ type: "Log", id }],
+    }),
+    getLogPage: b.query({
+      query: ({ deviceId, ...params }) => ({
+        url: `${base(deviceId)}/log/page`,
+        params,
+      }),
+      providesTags: (_r, _e, { deviceId }) => [{ type: "Log", id: deviceId }],
+      keepUnusedDataFor: 0,
+    }),
+    ackLogAlarm: b.mutation({
+      query: ({ deviceId, seq }) => ({
+        url: `${base(deviceId)}/log/${seq}/ack`,
+        method: "POST",
+      }),
+      invalidatesTags: (_r, _e, { deviceId }) => [
+        { type: "Log", id: deviceId },
+      ],
     }),
     updateDevice: b.mutation({
       query: ({ deviceId, ...body }) => ({
@@ -245,80 +266,85 @@ const gateApi = api.injectEndpoints({
       query: (deviceId) => `${base(deviceId)}/backup`,
       keepUnusedDataFor: 0,
     }),
-    getMembers: b.query({
-      query: (deviceId) => `${base(deviceId)}/members`,
-      providesTags: (_r, _e, deviceId) => [{ type: "Members", id: deviceId }],
-    }),
     addMember: b.mutation({
       query: ({ deviceId, ...body }) => ({
         url: `${base(deviceId)}/members`,
         method: "POST",
         body,
       }),
-      invalidatesTags: (_r, _e, { deviceId }) => [
-        { type: "Members", id: deviceId },
-        "Device",
-      ],
+      invalidatesTags: (_r, _e, a) => people(a),
     }),
-    updateMember: b.mutation({
-      query: ({ deviceId, memberId, ...body }) => ({
-        url: `${base(deviceId)}/members/${memberId}`,
+    getPeople: b.query({
+      query: (deviceId) => `${base(deviceId)}/people`,
+      providesTags: (_r, _e, deviceId) => [{ type: "Residents", id: deviceId }],
+    }),
+    addPerson: b.mutation({
+      query: ({ deviceId, ...body }) => ({
+        url: `${base(deviceId)}/people`,
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: (_r, _e, a) => people(a),
+    }),
+    editPerson: b.mutation({
+      query: ({ deviceId, key, ...body }) => ({
+        url: person({ deviceId, key }),
         method: "PATCH",
         body,
       }),
-      invalidatesTags: (_r, _e, { deviceId }) => [
-        { type: "Members", id: deviceId },
-        "Device",
-      ],
+      invalidatesTags: (_r, _e, a) => people(a),
     }),
-    removeMember: b.mutation({
-      query: ({ deviceId, memberId }) => ({
-        url: `${base(deviceId)}/members/${memberId}`,
-        method: "DELETE",
+    blockPerson: b.mutation({
+      query: ({ blocked, ...a }) => ({
+        url: `${person(a)}/blocked`,
+        method: "PUT",
+        body: { blocked },
       }),
-      invalidatesTags: (_r, _e, { deviceId }) => [
-        { type: "Members", id: deviceId },
-        "Device",
-      ],
+      invalidatesTags: (_r, _e, a) => people(a),
+    }),
+    deletePerson: b.mutation({
+      query: ({ family, ...a }) => ({
+        url: person(a),
+        method: "DELETE",
+        params: family && { family },
+      }),
+      invalidatesTags: (_r, _e, a) => people(a),
+    }),
+    setFlatOwner: b.mutation({
+      query: (a) => ({ url: `${person(a)}/owner`, method: "POST" }),
+      invalidatesTags: (_r, _e, a) => people(a),
+    }),
+    newPersonPassword: b.mutation({
+      query: (a) => ({ url: `${person(a)}/password`, method: "POST" }),
+    }),
+    getFamilyRules: b.query({
+      query: (deviceId) => `${base(deviceId)}/family-rules`,
+      providesTags: ["FamilyRules"],
+    }),
+    setFamilyRules: b.mutation({
+      query: ({ deviceId, ...body }) => ({
+        url: `${base(deviceId)}/family-rules`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: ["FamilyRules", "Device"],
+    }),
+    linkPerson: b.mutation({
+      query: ({ with: other, ...a }) => ({
+        url: `${person(a)}/link`,
+        method: "POST",
+        body: { with: other },
+      }),
+      invalidatesTags: (_r, _e, a) => people(a),
     }),
     getResidents: b.query({
       query: (deviceId) => `${base(deviceId)}/residents`,
       transformResponse: (data) => data.residents,
       providesTags: (_r, _e, deviceId) => [{ type: "Residents", id: deviceId }],
     }),
-    addResident: b.mutation({
-      query: ({ deviceId, ...body }) => ({
-        url: `${base(deviceId)}/residents`,
-        method: "POST",
-        body,
-      }),
-      invalidatesTags: (_r, _e, a) => residents(a),
-    }),
-    editResident: b.mutation({
-      query: ({ deviceId, residentId, ...body }) => ({
-        url: `${base(deviceId)}/residents/${residentId}`,
-        method: "PATCH",
-        body,
-      }),
-      invalidatesTags: (_r, _e, a) => residents(a),
-    }),
-    setResidentBlocked: b.mutation({
-      query: ({ deviceId, residentId, blocked }) => ({
-        url: `${base(deviceId)}/residents/${residentId}/${blocked ? "block" : "unblock"}`,
-        method: "POST",
-      }),
-      invalidatesTags: (_r, _e, a) => residents(a),
-    }),
-    deleteResident: b.mutation({
-      query: ({ deviceId, residentId }) => ({
-        url: `${base(deviceId)}/residents/${residentId}`,
-        method: "DELETE",
-      }),
-      invalidatesTags: (_r, _e, a) => residents(a),
-    }),
     addPin: b.mutation({
       query: ({ deviceId, residentId, ...body }) => ({
-        url: `${base(deviceId)}/residents/${residentId}/pins`,
+        url: `${owner(deviceId, residentId)}/pins`,
         method: "POST",
         body,
       }),
@@ -326,16 +352,38 @@ const gateApi = api.injectEndpoints({
     }),
     addCard: b.mutation({
       query: ({ deviceId, residentId, ...body }) => ({
-        url: `${base(deviceId)}/residents/${residentId}/cards`,
+        url: `${owner(deviceId, residentId)}/cards`,
         method: "POST",
         body,
       }),
       invalidatesTags: (_r, _e, a) => residents(a),
     }),
-    learnCard: b.mutation({
-      query: ({ deviceId, residentId }) => ({
-        url: `${base(deviceId)}/residents/${residentId}/cards/learn`,
+    getInstallerCodes: b.query({
+      query: (deviceId) => `${base(deviceId)}/installer/codes`,
+      providesTags: (_r, _e, deviceId) => [{ type: "Residents", id: deviceId }],
+    }),
+    removeInstallerCode: b.mutation({
+      query: ({ deviceId, credentialId }) => ({
+        url: `${base(deviceId)}/installer/codes/${credentialId}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: (_r, _e, a) => residents(a),
+    }),
+    changeBlu: b.mutation({
+      query: ({ deviceId, id, ...body }) => ({
+        url: `${base(deviceId)}/blu-buttons/${id}/change`,
         method: "POST",
+        body,
+      }),
+      invalidatesTags: (_r, _e, { deviceId }) => [
+        { type: "BluButtons", id: deviceId },
+      ],
+    }),
+    learnCard: b.mutation({
+      query: ({ deviceId, residentId, ...body }) => ({
+        url: `${owner(deviceId, residentId)}/cards/learn`,
+        method: "POST",
+        body,
       }),
     }),
     cancelLearn: b.mutation({
@@ -395,14 +443,23 @@ export const {
   useGetDeviceQuery,
   useGetLiveQuery,
   useGetLogQuery,
+  useGetLogPageQuery,
+  useLazyGetLogPageQuery,
+  useAckLogAlarmMutation,
   useGetDeviceSettingsQuery,
   useUpdateDeviceSettingsMutation,
   useUpdateDeviceMutation,
   useGetResidentsQuery,
-  useAddResidentMutation,
-  useEditResidentMutation,
-  useSetResidentBlockedMutation,
-  useDeleteResidentMutation,
+  useGetPeopleQuery,
+  useAddPersonMutation,
+  useEditPersonMutation,
+  useBlockPersonMutation,
+  useDeletePersonMutation,
+  useLinkPersonMutation,
+  useSetFlatOwnerMutation,
+  useNewPersonPasswordMutation,
+  useGetFamilyRulesQuery,
+  useSetFamilyRulesMutation,
   useAddPinMutation,
   useAddCardMutation,
   useLearnCardMutation,
@@ -431,15 +488,15 @@ export const {
   useCancelBluMutation,
   useSetBluPressMutation,
   useTestBluMutation,
+  useChangeBluMutation,
+  useGetInstallerCodesQuery,
+  useRemoveInstallerCodeMutation,
   useLazyGetOwnPinsQuery,
   useGetKeypadQuery,
   useSetRingMutation,
   useKeypadActionMutation,
   useSwitchToAppLoginMutation,
   useLazyGetBackupQuery,
-  useGetMembersQuery,
   useAddMemberMutation,
-  useUpdateMemberMutation,
-  useRemoveMemberMutation,
   useIssuePassMutation,
 } = gateApi;

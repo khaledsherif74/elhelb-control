@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { vi } from "vitest";
@@ -51,7 +51,55 @@ export const device = (over = {}) => ({
   ...over,
 });
 
-// eslint-disable-next-line no-unused-vars
-export async function openGateSettings(_user, section) {
-  return screen.findByRole("region", { name: section });
+const PAGE_OF = {
+  Network: "network",
+  Bluetooth: "bluetooth",
+  "Buttons and door sensors": "bluetooth",
+  "Lock & door": "lock",
+  "Keypad & codes": "lock",
+  "Alarms and sounds": "alarms",
+  Device: "device",
+  Time: "device",
+};
+const TITLE = {
+  network: "Network",
+  bluetooth: "Bluetooth",
+  lock: "Lock and keypad",
+  alarms: "Alarms and sounds",
+  device: "Device",
+};
+const linkTo = (test) =>
+  screen.getAllByRole("link").find((l) => test(l.getAttribute("href")));
+export async function openGateSettings(user, section) {
+  const here = () =>
+    screen.queryByRole("region", { name: TITLE[PAGE_OF[section]] });
+  if (here()) return here();
+  const back = screen.queryByRole("link", { name: "Back" });
+  if (back?.getAttribute("href").startsWith("/settings"))
+    await user.click(back);
+  const row = await waitFor(() => {
+    const l = linkTo((h) => h.endsWith(`/${PAGE_OF[section]}`));
+    if (!l) throw new Error(`No settings page for ${section}`);
+    return l;
+  });
+  await user.click(row);
+  return screen.findByRole("region", { name: TITLE[PAGE_OF[section]] });
 }
+
+export const people = (...residents) => ({
+  offline: false,
+  people: residents.map(({ id, ...r }) => ({
+    key: `r${id}`,
+    memberId: null,
+    residentId: id,
+    email: null,
+    app: false,
+    role: "MEMBER",
+    phone: null,
+    endsAt: null,
+    blocked: false,
+    you: false,
+    credentials: [],
+    ...r,
+  })),
+});

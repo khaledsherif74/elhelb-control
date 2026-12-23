@@ -2,7 +2,7 @@ import {
   useGetDeviceSystemQuery,
   useSetBluetoothMutation,
 } from "../gate/gateApi";
-import { scopeOf } from "../gate/can";
+import { scopeOf, installerHere } from "../gate/can";
 import { errorMessage } from "../../app/api";
 import { confirmAction } from "../../components/AskHost";
 import { useT } from "../../i18n";
@@ -37,49 +37,11 @@ function Network({ device, n }) {
     <>
       <h3 className="group-title">{t("WiFi")}</h3>
       <div className="group">
-        <Row
-          label="Connected to"
-          hint={
-            n.connected
-              ? t("Signal {dbm} dBm · IP {ip}", {
-                  dbm: n.signal,
-                  ip: n.ip ?? "—",
-                })
-              : null
-          }
-        >
-          <span className={n.connected ? "" : "muted"}>
-            {n.connected ? n.ssid : t("Not connected")}
-          </span>
-        </Row>
-        <WifiActions device={device} networks={n.networks} />
+        <WifiActions device={device} networks={n.networks} now={n} />
       </div>
       {n.hotspot && (
         <>
           <h3 className="group-title">{t("Hotspot")}</h3>
-          <div className="group">
-            <Row
-              label={n.hotspot.ssid ?? "Hotspot"}
-              hint={
-                n.hotspot.on
-                  ? t("On standby: opens when the WiFi is lost")
-                  : t(
-                      "Off: opens only from the Shelly button or with no WiFi at all",
-                    )
-              }
-            >
-              <span className={n.hotspot.active ? "ok-text" : "muted"}>
-                {n.hotspot.active
-                  ? t("Open now")
-                  : n.hotspot.on
-                    ? t("On")
-                    : t("Off")}
-              </span>
-            </Row>
-            <Row label="Connected devices">
-              <span className="muted">{n.hotspot.clients || t("None")}</span>
-            </Row>
-          </div>
           {(n.hotspot.weak || n.hotspot.open) && (
             <p className="warn-text group-foot" role="status">
               {t(
@@ -185,7 +147,7 @@ function Bluetooth({ device, b }) {
         )}
       </p>
       {/* Installers and admins have their own section for these. */}
-      {device.role !== "INSTALLER" && !device.adminView && (
+      {!installerHere(device) && (
         <BluButtons device={device} />
       )}
     </>

@@ -8,6 +8,7 @@ import {
 } from "./gateApi";
 import { api, errorMessage } from "../../app/api";
 import { useT } from "../../i18n";
+import LabelField from "./LabelField";
 
 const LEARN_SECONDS = 30;
 
@@ -16,7 +17,7 @@ function useEnrolment(device, resident) {
   const lastAtStart = useRef(null);
   const startedAt = useRef(0);
   const enroll = device.enroll;
-  const mine = enroll?.residentId === resident?.id;
+  const mine = (enroll?.residentId ?? 0) === resident?.id;
 
   useEffect(() => {
     if (phase === "starting" && enroll?.active && mine) setPhase("waiting");
@@ -53,32 +54,39 @@ function useEnrolment(device, resident) {
       ? null
       : !last
         ? "none"
-        : last.startsWith("exists:")
-          ? "exists"
-          : "added";
+        : (/^(exists|full|failed):/.exec(last)?.[1] ?? "added");
   return {
     phase,
     setPhase,
     begin,
     left: mine && enroll?.active ? enroll.left : LEARN_SECONDS,
     result,
-    card: last?.replace(/^exists:\s*/, ""),
+    card: last?.replace(/^\w+:\s*/, ""),
   };
 }
 
-export default function CardDialog({ device, open, resident, onClose }) {
+export default function CardDialog({
+  device,
+  open,
+  resident,
+  installer = false,
+  onClose,
+}) {
   const [add, addState] = useAddCardMutation();
   const [learn, learnState] = useLearnCardMutation();
   const [cancelLearn] = useCancelLearnMutation();
   const [card, setCard] = useState("");
+  const [label, setLabel] = useState("");
+  const named = label.trim() ? { label: label.trim() } : {};
   const dispatch = useDispatch();
   const t = useT();
-  const en = useEnrolment(device, resident);
+  const en = useEnrolment(device, installer ? { id: 0 } : resident);
   const waiting = en.phase === "starting" || en.phase === "waiting";
 
   useEffect(() => {
     if (open) {
       setCard("");
+      setLabel("");
       en.setPhase("idle");
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -90,7 +98,11 @@ export default function CardDialog({ device, open, resident, onClose }) {
 
   const startLearn = async () => {
     try {
-      await learn({ deviceId: device.id, residentId: resident.id }).unwrap();
+      await learn({
+        deviceId: device.id,
+        residentId: installer ? "installer" : resident.id,
+        ...named,
+      }).unwrap();
       en.begin();
     } catch {
       /* shown below */
@@ -107,8 +119,9 @@ export default function CardDialog({ device, open, resident, onClose }) {
     try {
       await add({
         deviceId: device.id,
-        residentId: resident.id,
+        residentId: installer ? "installer" : resident.id,
         card,
+        ...named,
       }).unwrap();
       close();
     } catch {
@@ -121,10 +134,17 @@ export default function CardDialog({ device, open, resident, onClose }) {
   return (
     <Dialog
       open={open}
-      title={t("Add card for {name}", { name: resident?.name ?? "" })}
+      title={
+        installer
+          ? t("Add an installer card")
+          : t("Add card for {name}", { name: resident?.name ?? "" })
+      }
       onClose={close}
     >
       <form className="stack" onSubmit={submit}>
+        {device.rules?.features?.codeLabels && !added && (
+          <LabelField value={label} onChange={setLabel} disabled={waiting} />
+        )}
         <div className="soft-box">
           <span className="strong">{t("Tap it on the keypad")}</span>
           <span className="hint">
@@ -150,6 +170,15 @@ export default function CardDialog({ device, open, resident, onClose }) {
           {en.result === "exists" && (
             <span className="error" role="alert">
               {t("This card is already used: {card}", { card: en.card })}
+            </span>
+          )}
+          {(en.result === "full" || en.result === "failed") && (
+            <span className="error" role="alert">
+              {t(
+                en.result === "full"
+                  ? "The gate has no room for more codes."
+                  : "The gate couldn't save this card. Try again.",
+              )}
             </span>
           )}
           {en.result === "none" && (

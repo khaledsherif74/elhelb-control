@@ -1,10 +1,16 @@
+import { useState } from "react";
 import { useUpdateMeMutation } from "../auth/authApi";
+import { useGetDevicesQuery } from "../devices/devicesApi";
+import { bleSupported } from "../gate/bleOpen";
+import { routePref, saveRoutePref } from "../gate/route";
 import { useSettings } from "./useSettings";
 import { errorMessage } from "../../app/api";
 import { useT } from "../../i18n";
 import BackLink from "../../components/BackLink";
 import NotificationPrefs from "./NotificationPrefs";
 import { GateSettingsMenu } from "./GateSettingsPanel";
+import { SubPage } from "./SubPage";
+import { MenuRow } from "../account/AccountPage";
 
 export function Choices({ name, legend, value, options, onChange, variant }) {
   const t = useT();
@@ -70,15 +76,100 @@ const SlideArt = (
 
 export default function SettingsPage() {
   const t = useT();
-  const settings = useSettings();
-  const [update, { error }] = useUpdateMeMutation();
   return (
-    <>
     <section className="stack-lg narrow-page">
       <div className="sub-head">
         <BackLink to="/account" />
         <h1>{t("Settings")}</h1>
       </div>
+      <div className="settings-section">
+        <h2>{t("App")}</h2>
+        <div className="menu">
+          <MenuRow
+            icon="settings"
+            label={t("General")}
+            hint={t("Open button, language, connection")}
+            to="/settings/general"
+          />
+          <MenuRow
+            icon="bell"
+            label={t("Notifications")}
+            hint={t("On your phone")}
+            to="/settings/notifications"
+          />
+        </div>
+      </div>
+      <GateSettingsMenu />
+    </section>
+  );
+}
+
+export const NotificationSettings = () => (
+  <SubPage title="Notifications" back="/settings">
+    <NotificationPrefs />
+  </SubPage>
+);
+
+function ConnectionChoice() {
+  const t = useT();
+  const { data: devices = [] } = useGetDevicesQuery();
+  const [value, setValue] = useState(routePref);
+  const local = devices.some((d) => d.lan || !d.gateId);
+  const steps = [
+    "Cloud",
+    ...(local ? ["Local"] : []),
+    ...(bleSupported() ? ["Bluetooth"] : []),
+  ];
+  const options = [
+    ["auto", "Automatic"],
+    ["cloud", "Cloud only"],
+    ["local", "Local only", !local],
+    ["bluetooth", "Bluetooth only", !bleSupported()],
+  ].filter(([id, , hidden]) => !hidden || id === value);
+  return (
+    <fieldset className="settings-section fieldset">
+      <legend>
+        <h2>{t("Connection")}</h2>
+      </legend>
+      <div className="group">
+        {options.map(([id, label]) => (
+          <label key={id} className="set-row">
+            <span className="alarm-text">
+              <span>{t(label)}</span>
+              {id === "auto" && steps.length > 1 && (
+                <span className="muted small">
+                  {steps.map((x) => t(x)).join(t(", then "))}
+                </span>
+              )}
+            </span>
+            <input
+              type="radio"
+              name="connection"
+              value={id}
+              checked={value === id}
+              onChange={() => {
+                saveRoutePref(id);
+                setValue(id);
+              }}
+            />
+          </label>
+        ))}
+      </div>
+      <p className="group-foot muted">
+        {t(
+          "Local shows only where the server can reach the gate on its own network.",
+        )}
+      </p>
+    </fieldset>
+  );
+}
+
+export function GeneralSettings() {
+  const t = useT();
+  const settings = useSettings();
+  const [update, { error }] = useUpdateMeMutation();
+  return (
+    <SubPage title="General" back="/settings">
       <Choices
         name="openStyle"
         legend="How the Open button works"
@@ -123,14 +214,12 @@ export default function SettingsPage() {
           { value: "SYSTEM", label: "System" },
         ]}
       />
+      <ConnectionChoice />
       {error && (
         <p className="error" role="alert">
           {t(errorMessage(error))}
         </p>
       )}
-      <NotificationPrefs />
-    </section>
-    <GateSettingsMenu />
-    </>
+    </SubPage>
   );
 }

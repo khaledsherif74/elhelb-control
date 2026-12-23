@@ -13,7 +13,7 @@ export default function Dialog({ open, title, onClose, children }) {
       ref={ref}
       className="dialog"
       aria-labelledby={titleId}
-      onClose={onClose}
+      onClose={() => open && onClose()}
       onClick={(e) => e.target === ref.current && onClose()}
     >
       {open && (

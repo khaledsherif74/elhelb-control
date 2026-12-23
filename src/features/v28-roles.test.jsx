@@ -1,7 +1,7 @@
 import { describe, test, expect, vi } from "vitest";
 import { screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { mockFetch, renderApp, device } from "../test/utils";
+import { mockFetch, renderApp, device, people } from "../test/utils";
 import { webcrypto } from "node:crypto";
 import {
   openMessage,
@@ -64,8 +64,7 @@ describe("roles in the app", () => {
           credentials: "own",
         },
       }),
-      "GET /api/devices/1/residents": {
-        residents: [
+      "GET /api/devices/1/people": people(
           {
             id: 2,
             flat: "14",
@@ -74,8 +73,7 @@ describe("roles in the app", () => {
             blocked: false,
             credentials: [],
           },
-        ],
-      },
+      ),
       "GET /api/devices/1/guest-pins": [],
     });
     renderApp("/devices/1");
@@ -119,35 +117,37 @@ describe("roles in the app", () => {
         rules,
         can: { ...none, createRenter: "own", extendRenter: "own" },
       }),
-      "GET /api/devices/1/members": [
-        {
-          id: 1,
-          role: "MEMBER",
-          flat: "14",
-          endsAt: null,
-          name: "Khaled",
-          email: "k@test.local",
-          you: true,
-        },
-      ],
-      "POST /api/devices/1/members": async (req) => {
+      "GET /api/devices/1/people": people({
+        id: 1,
+        key: "m1",
+        app: true,
+        flat: "14",
+        name: "Khaled",
+        email: "k@test.local",
+        you: true,
+      }),
+      "POST /api/devices/1/people": async (req) => {
         posted.push(await req.json());
-        return [201, { id: 2 }];
+        return [201, { key: "m2", residentId: 2 }];
       },
     });
     renderApp("/devices/1");
     await user.click(
       await screen.findByRole("tab", { name: "Family & users" }),
     );
-    expect(screen.queryByRole("option", { name: "Resident" })).toBeNull();
-    await user.type(
-      await screen.findByLabelText("Their account email"),
-      "r@test.local",
-    );
-    await user.type(screen.getByLabelText("Ends on"), "2099-01-01");
+    expect(await screen.findByText("Khaled (you)")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Add person" }));
+    const dlg = screen.getByRole("dialog", { name: "Add person" });
+    expect(within(dlg).queryByRole("option", { name: "Resident" })).toBeNull();
+    expect(within(dlg).getByLabelText("Flat")).toHaveValue("14");
+    await user.type(within(dlg).getByLabelText("Full name"), "Rana");
+    await user.type(within(dlg).getByLabelText(/^Email/), "r@test.local");
+    await user.type(within(dlg).getByLabelText(/^Rent ends on/), "2099-01-01");
+    await user.click(within(dlg).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]).toMatchObject({
+      name: "Rana",
       email: "r@test.local",
       role: "MEMBER",
       flat: "14",

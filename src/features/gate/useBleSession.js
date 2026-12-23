@@ -135,7 +135,7 @@ export function useBleSession(deviceId) {
     }
   };
 
-  const start = async (thenOpen) => {
+  const start = async (thenOpen, quiet = false) => {
     const mine = ++turn.current;
     const current = () => mine === turn.current;
     setView({ ...OFF, state: "connecting" });
@@ -144,6 +144,7 @@ export function useBleSession(deviceId) {
       pass = await getPass(deviceId);
       const s = await startSession(pass, {
         phone: phone.current,
+        quiet,
         onStatus: (status) =>
           current() &&
           setView({ state: "on", status: { ...status, at: Date.now() } }),
@@ -164,6 +165,10 @@ export function useBleSession(deviceId) {
       return thenOpen ? await openInSession() : null;
     } catch (err) {
       if (!current()) return null;
+      if (quiet) {
+        setView(OFF);
+        return null;
+      }
       if (err.message === "no session" && !document.hidden) {
         if (!thenOpen) phone.current = err.phone;
         const r = thenOpen
@@ -190,6 +195,12 @@ export function useBleSession(deviceId) {
     if (r) setSaid(r);
   };
 
+  const tryConnect = () =>
+    navigator.bluetooth?.getDevices && !session.current
+      ? start(false, true)
+      : null;
+  const prepare = () => getPass(deviceId).catch(() => {});
+
   const open = async () => {
     setBusy(true);
     setSaid(null);
@@ -212,5 +223,15 @@ export function useBleSession(deviceId) {
     return session.current.request(ep, args);
   };
 
-  return { ...view, busy, said, connect, open, close, request };
+  return {
+    ...view,
+    busy,
+    said,
+    connect,
+    tryConnect,
+    prepare,
+    open,
+    close,
+    request,
+  };
 }

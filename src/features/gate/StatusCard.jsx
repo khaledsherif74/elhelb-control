@@ -12,39 +12,30 @@ import { useT } from "../../i18n";
 import OpenControl from "../../components/OpenControl";
 import { useTamperOkMutation } from "./gateApi";
 import { confirmAction } from "../../components/AskHost";
-import { canDo } from "./can";
-import { canUseBle } from "./useBleSession";
+import { canDo, installerHere } from "./can";
+import { ROUTE_NAME } from "./route";
 
 const CLOUD_ICON = "M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z";
 const BLE_ICON = "m7 7 10 10-5 5V2l5 5L7 17";
-const ROUTES = [
-  ["cloud", "Cloud", CLOUD_ICON],
-  ["bluetooth", "Bluetooth", BLE_ICON],
-  [
-    "local",
-    "Local",
+const ROUTE_ICON = {
+  cloud: CLOUD_ICON,
+  bluetooth: BLE_ICON,
+  local:
     "M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a15 15 0 0 1 20 0M12 19.5h.01",
-  ],
-];
+};
 
-const serverRoute = (device) =>
-  device.gateId && !device.lan ? "cloud" : "local";
-
-export const routeFor = (device, ble, chosen) =>
-  chosen ??
-  (ble.state !== "off" || (device.status === "offline" && canUseBle(device))
-    ? "bluetooth"
-    : serverRoute(device));
-
-function RoutePicker({ device, ble, route, onRoute }) {
+function RouteBadge({ route, on }) {
   const t = useT();
-  const usable = (id) =>
-    id === "bluetooth" ? canUseBle(device) : id === serverRoute(device);
   return (
-    <label className="route-picker" title={t("Connection")}>
+    <span
+      className={`route-badge${on ? "" : " route-off"}`}
+      title={t(on ? "The app is connected over {name}" : "Not connected", {
+        name: t(ROUTE_NAME[route]),
+      })}
+    >
       <svg
-        width="20"
-        height="20"
+        width="16"
+        height="16"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -53,27 +44,11 @@ function RoutePicker({ device, ble, route, onRoute }) {
         strokeLinejoin="round"
         aria-hidden="true"
       >
-        <path d={ROUTES.find(([id]) => id === route)[2]} />
+        <path d={ROUTE_ICON[route]} />
       </svg>
-      <select
-        aria-label={t("Connection")}
-        value={route}
-        disabled={ble.busy}
-        onChange={(e) => {
-          if (e.target.value === "bluetooth") ble.connect();
-          else ble.close();
-          onRoute(e.target.value);
-        }}
-      >
-        {ROUTES.map(([id, name]) => (
-          <option key={id} value={id} disabled={!usable(id)}>
-            {usable(id)
-              ? t(name)
-              : t("{name} (not available)", { name: t(name) })}
-          </option>
-        ))}
-      </select>
-    </label>
+      <span className="sr-only">{t("Connection")}: </span>
+      {t(ROUTE_NAME[route])}
+    </span>
   );
 }
 
@@ -142,7 +117,11 @@ export function GateWarnings({ device }) {
         <div className="banner banner-warn" role="note">
           <span>
             {t(
-              "The installer code is still the factory default. Change it on the gate's dashboard.",
+              device.rules?.features?.installerCodes
+                ? installerHere(device)
+                  ? "The installer code is still the factory default. Change it in Settings › Lock and keypad."
+                  : "The installer code is still the factory default. Ask the installer to change it."
+                : "The installer code is still the factory default. Change it on the gate's dashboard.",
             )}
           </span>
         </div>
@@ -247,7 +226,7 @@ export function StatusIcons({ device }) {
   );
 }
 
-export function GateHeader({ device, ble, route, onRoute }) {
+export function GateHeader({ device, route }) {
   const t = useT();
   return (
     <div className="gate-head">
@@ -270,11 +249,13 @@ export function GateHeader({ device, ble, route, onRoute }) {
       <div className="gate-title">
         <h1>{device.name}</h1>
         <div className="gate-links">
-          <RoutePicker
-            device={device}
-            ble={ble}
+          <RouteBadge
             route={route}
-            onRoute={onRoute}
+            on={
+              route === "bluetooth"
+                ? !!device.viaBluetooth
+                : device.status !== "offline"
+            }
           />
           <StatusIcons device={device} />
         </div>
@@ -294,7 +275,7 @@ export function GateHeader({ device, ble, route, onRoute }) {
   );
 }
 
-export default function StatusCard({ device, ble = {}, route }) {
+export default function StatusCard({ device, ble = {}, route, auto }) {
   const [cloudOpen, { isLoading, error: cloudError }] = useOpenDeviceMutation();
   const via = device.viaBluetooth;
   const overBle = route === "bluetooth";
@@ -372,13 +353,16 @@ export default function StatusCard({ device, ble = {}, route }) {
           </span>
         )}
         {overBle && ble.state === "off" && !ble.once && !ble.busy && (
-          <button
-            type="button"
-            className="btn btn-sm btn-outline"
-            onClick={ble.connect}
-          >
-            {t("Connect")}
-          </button>
+          <div className="route-down">
+            {auto && <span>{t("Cloud not available")}</span>}
+            <button
+              type="button"
+              className="btn btn-sm btn-outline"
+              onClick={ble.connect}
+            >
+              {t("Connect")}
+            </button>
+          </div>
         )}
       </div>
       <OpenControl

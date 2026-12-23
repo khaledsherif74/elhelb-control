@@ -163,7 +163,12 @@ export async function connectGate(gate, { allowChooser = true } = {}) {
   }
 }
 
-export async function connectService(gate, tries = 4, known = null) {
+export async function connectService(
+  gate,
+  tries = 4,
+  known = null,
+  quiet = false,
+) {
   let lastErr;
   let picked = known;
   for (let i = 1; i <= tries; i++) {
@@ -172,7 +177,7 @@ export async function connectService(gate, tries = 4, known = null) {
     try {
       const c = picked
         ? { phone: picked, server: await picked.gatt.connect() }
-        : await connectGate(gate, { allowChooser: i === 1 });
+        : await connectGate(gate, { allowChooser: !quiet && i === 1 });
       phone = picked = c.phone;
       stage = "service";
       return { phone, service: await c.server.getPrimaryService(SERVICE) };

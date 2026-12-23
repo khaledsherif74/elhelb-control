@@ -174,7 +174,7 @@ export function AdminGates() {
               <tr>
                 <th>{t("Gate")}</th>
                 <th>{t("Status")}</th>
-                <th>{t("Building mgmt")}</th>
+                <th>{t("Building manager")}</th>
                 <th>{t("People")}</th>
                 <th>{t("Firmware")}</th>
                 <th>{t("Batch")}</th>
@@ -192,7 +192,7 @@ export function AdminGates() {
                   <td className="cell-end" data-label={t("Status")}>
                     <GateState g={g} />
                   </td>
-                  <td data-label={t("Building mgmt")}>{g.owners.map((o) => o.email).join(", ") || "—"}</td>
+                  <td data-label={t("Building manager")}>{g.owners.map((o) => o.email).join(", ") || "—"}</td>
                   <td data-label={t("People")}>{g.people}</td>
                   <td data-label={t("Firmware")}>{g.firmware ? `v${g.firmware}` : "—"}</td>
                   <td data-label={t("Batch")}>{g.batch ?? "—"}</td>

@@ -145,7 +145,7 @@ function EditUser({ u, self }) {
 }
 
 const GATE_ROLE = {
-  OWNER: "Building mgmt",
+  OWNER: "Building manager",
   MEMBER: "Resident",
   INSTALLER: "Installer",
   GUARD: "Guard",

@@ -44,9 +44,14 @@ function nextValue(char, pick, timeoutMs) {
 
 export async function startSession(
   { pass, passKey, gate },
-  { phone: known, onStatus, onEnd, timeoutMs = 8000 },
+  { phone: known, onStatus, onEnd, timeoutMs = 8000, quiet = false },
 ) {
-  const { phone, service } = await connectService(gate, 4, known);
+  const { phone, service } = await connectService(
+    gate,
+    quiet ? 1 : 4,
+    known,
+    quiet,
+  );
   let n;
   let seq = 0;
   let keepAlive;

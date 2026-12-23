@@ -128,7 +128,7 @@ describe("install guide", () => {
 
 describe("firmware v29.1", () => {
   test("the keypad tile shows tamper in red; v29 flats take 1-4 digits", async () => {
-    const { flatProps } = await import("./gate/ResidentDialog");
+    const { flatProps } = await import("./gate/PersonDialog");
     const t = (s) => s;
     expect(flatProps({ rules: { features: { flatDigits: true } } }, t)).toMatchObject({ maxLength: 4, pattern: "[0-9]{1,4}" });
     expect(flatProps({ rules: { features: {} } }, t).maxLength).toBe(10);

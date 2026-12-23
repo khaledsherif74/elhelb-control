@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   useAddBluMutation,
   useCancelBluMutation,
+  useChangeBluMutation,
   useGetBluButtonsQuery,
   useGetBluNearbyQuery,
   useGetResidentsQuery,
@@ -15,7 +16,7 @@ import { errorMessage } from "../../app/api";
 import { useT } from "../../i18n";
 
 const POLL_MS = 2000;
-const LISTEN_AGAIN_MS = 60_000; // the gate listens for 90 s
+const LISTEN_AGAIN_MS = 60_000;
 export const PRESS = {
   any: "Any press",
   single: "Single press",
@@ -123,14 +124,11 @@ export function BluTestDialog({ device, button, onClose }) {
     start();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const fresh = startedAt != null && fulfilledTimeStamp >= startedAt;
-  const now =
-    fresh && (data ?? []).find((b) => bluKey(b) === bluKey(button));
+  const now = fresh && (data ?? []).find((b) => bluKey(b) === bluKey(button));
   const testing = !!now?.testing;
   const last = now?.lastPress;
   const heard =
-    last?.press &&
-    last.ms != null &&
-    last.ms <= fulfilledTimeStamp - startedAt;
+    last?.press && last.ms != null && last.ms <= fulfilledTimeStamp - startedAt;
   const close = () => {
     if (testing) test({ ...args, on: false });
     onClose();
@@ -169,6 +167,123 @@ export function BluTestDialog({ device, button, onClose }) {
           )}
           <button type="button" className="btn btn-primary" onClick={close}>
             {t("Done")}
+          </button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+const HOLD_MS = 70_000;
+const WANTED = {
+  beepOn: (b) => b.beep === true,
+  beepOff: (b) => b.beep === false,
+  encrypt: (b) => b.plain === false,
+};
+
+export function BluDeviceDialog({ device, button, onClose }) {
+  const t = useT();
+  const [change, state] = useChangeBluMutation();
+  const [started, setStarted] = useState(null);
+  const [now, setNow] = useState(0);
+  const { data, fulfilledTimeStamp } = useGetBluNearbyQuery(device.id, {
+    pollingInterval: POLL_MS,
+    refetchOnMountOrArgChange: true,
+  });
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const b =
+    (data?.items ?? []).find((x) => bluKey(x) === bluKey(button)) ?? button;
+  const fresh = started && fulfilledTimeStamp >= started.at;
+  const holds = started && started.action !== "closedHere";
+  const done = started && (holds ? fresh && WANTED[started.action](b) : true);
+  const failed =
+    holds &&
+    !done &&
+    ((fresh &&
+      started.action === "encrypt" &&
+      ["wrong", "timeout", "failed"].includes(data?.rekey)) ||
+      now - started.at > HOLD_MS);
+  const waiting = holds && !done && !failed;
+  const run = async (action) => {
+    setStarted(null);
+    try {
+      await change({
+        deviceId: device.id,
+        id: button.id,
+        key: bluKey(button),
+        action,
+      }).unwrap();
+      setStarted({ action, at: Date.now() });
+      setNow(Date.now());
+    } catch {
+      /* shown below */
+    }
+  };
+  const item = (label, hint, action, text) => (
+    <div className="set-row">
+      <span className="alarm-text">
+        <span>{t(label)}</span>
+        <span className="muted small">{t(hint)}</span>
+      </span>
+      <button
+        type="button"
+        className="btn btn-sm btn-outline"
+        disabled={waiting || state.isLoading}
+        onClick={() => run(action)}
+      >
+        {t(text)}
+      </button>
+    </div>
+  );
+  return (
+    <Dialog open title={button.name} onClose={onClose}>
+      <div className="stack">
+        <div className="group">
+          {b.kind === "door"
+            ? item(
+                "Closed position",
+                "Close the door fully first.",
+                "closedHere",
+                "Set closed",
+              )
+            : item(
+                "Beep when pressed",
+                b.beep == null ? "Not known yet" : b.beep ? "On" : "Off",
+                b.beep ? "beepOff" : "beepOn",
+                b.beep ? "Turn off" : "Turn on",
+              )}
+          {b.plain &&
+            item(
+              "Encryption",
+              "Off: someone could copy the signal.",
+              "encrypt",
+              "Turn on",
+            )}
+        </div>
+        {waiting && (
+          <p role="status">
+            {t(
+              "Hold the device's button for about 10 seconds, close to the gate.",
+            )}
+          </p>
+        )}
+        {done && (
+          <p className="ok-text" role="status">
+            {t("Done")}
+          </p>
+        )}
+        {failed && (
+          <p className="error" role="alert">
+            {t("The device didn't answer. Try again, close to the gate.")}
+          </p>
+        )}
+        <Problem error={state.error} />
+        <div className="dialog-actions">
+          <button type="button" className="btn btn-primary" onClick={onClose}>
+            {t("Close")}
           </button>
         </div>
       </div>
@@ -236,7 +351,7 @@ export function AddBluDialog({ device, onClose }) {
   const [listen, listenState] = useListenBluMutation();
   const [add, addState] = useAddBluMutation();
   const [cancel] = useCancelBluMutation();
-  const [phase, setPhase] = useState("find"); // find, details, adding, done
+  const [phase, setPhase] = useState("find");
   const [picked, setPicked] = useState(null);
   const [form, setForm] = useState({
     name: "",
@@ -245,7 +360,6 @@ export function AddBluDialog({ device, onClose }) {
     plain: false,
   });
   const nearby = useGetBluNearbyQuery(device.id, {
-    // Paused while typing, so no old answer is on its way when the add starts.
     pollingInterval: phase === "find" || phase === "adding" ? POLL_MS : 0,
     refetchOnMountOrArgChange: true,
   });
@@ -253,7 +367,6 @@ export function AddBluDialog({ device, onClose }) {
     skip: !canDo(device, "editResidents", "credentials"),
   });
   const data = nearby.data;
-  // Only an answer that arrived after the add started tells its result.
   const addedAt = useRef(0);
   const finished =
     phase === "adding" &&

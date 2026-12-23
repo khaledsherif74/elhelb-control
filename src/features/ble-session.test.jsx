@@ -1,10 +1,11 @@
 import { beforeEach, describe, test, expect, vi } from "vitest";
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createHmac, webcrypto } from "node:crypto";
 import { mockFetch, renderApp, device } from "../test/utils";
 import { savePass } from "./gate/bleOpen";
 import { startSession } from "./gate/bleSession";
+import { saveRoutePref } from "./gate/route";
 
 vi.mock("socket.io-client", async () => ({
   io: (await import("../test/socketMock")).ioMock,
@@ -255,52 +256,78 @@ describe("gate page over Bluetooth", () => {
     expect(screen.queryByText(/via Bluetooth/)).toBeNull();
   }, 10000);
 
-  test("the user picks the connection; leaving Bluetooth disconnects it", async () => {
+  const offline = {
+    gateId: 7,
+    role: "OWNER",
+    status: "offline",
+    online: false,
+    linked: false,
+    rules: { features: { ble: true } },
+  };
+  const cloudGate = (over) => ({
+    "GET /api/me": { name: "K", email: "k@test.local", settings: {} },
+    "GET /api/devices/1": device({ ...offline, ...over }),
+    "POST /api/devices/1/open": { ok: true },
+  });
+
+  test("automatic: the cloud first, with no picker on the gate page", async () => {
     const user = userEvent.setup();
     const g = fakeGate();
-    savePass(1, { ...PASS, exp: Date.now() / 1000 + 3600 });
-    const calls = mockFetch({
-      "GET /api/me": { name: "K", email: "k@test.local", settings: {} },
-      "GET /api/devices/1": device({
-        gateId: 7,
-        role: "OWNER",
-        linked: false,
-        rules: { features: { ble: true } },
-      }),
-      "POST /api/devices/1/open": { ok: true },
-    });
+    const calls = mockFetch(cloudGate({ status: "closed", online: true }));
     renderApp("/devices/1");
-    const picker = await screen.findByRole("combobox", { name: "Connection" });
-    expect(picker).toHaveValue("cloud");
     expect(
-      screen.getByRole("option", { name: "Local (not available)" }),
-    ).toBeDisabled();
-    expect(screen.getAllByRole("button", { name: /^Open/ })).toHaveLength(1);
+      await screen.findByTitle("The app is connected over Cloud"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Connection" })).toBeNull();
+    await waitFor(() => expect(calls).toContain("POST /api/devices/1/pass"));
+    await tap(user);
+    await waitFor(() => expect(calls).toContain("POST /api/devices/1/open"));
+    expect(g.phone.gatt.connected).toBe(false);
+  });
 
-    await user.selectOptions(picker, "bluetooth");
+  test("automatic: when the cloud can't reach the gate, a phone that knows it connects without a tap and opens nothing", async () => {
+    const user = userEvent.setup();
+    const g = fakeGate();
+    navigator.bluetooth.getDevices = async () => [g.phone];
+    localStorage.setItem(`gate-ble:${GATE}`, "phone-1");
+    savePass(1, { ...PASS, exp: Date.now() / 1000 + 3600 });
+    const calls = mockFetch(cloudGate());
+    renderApp("/devices/1");
     expect(await screen.findByText(/via Bluetooth/)).toBeInTheDocument();
-    expect(g.phone.gatt.connected).toBe(true);
+    expect(navigator.bluetooth.requestDevice).not.toHaveBeenCalled();
     expect(g.reqs).not.toContain("open");
-    act(() => g.push({ online: true }));
     await tap(user);
     await screen.findByText("Opened over Bluetooth");
     expect(g.opens).toBe(1);
     expect(calls).not.toContain("POST /api/devices/1/open");
-    expect(screen.getByTitle("Cloud: On")).toHaveClass("tile-on");
-    act(() => g.push({ online: false }));
-    expect(screen.getByTitle("Cloud: Off")).toHaveClass("tile-off");
-    act(() => g.push({ online: true }));
-    expect(
-      screen.queryByText("The gate is offline, using Bluetooth"),
-    ).toBeNull();
+  });
 
-    await waitFor(() => expect(picker).toBeEnabled(), { timeout: 4500 });
-    await user.selectOptions(picker, "cloud");
-    expect(g.phone.gatt.connected).toBe(false);
-    await tap(user);
-    await waitFor(() => expect(calls).toContain("POST /api/devices/1/open"));
-    expect(g.opens).toBe(1);
-  }, 10000);
+  test("automatic: other phones get a Connect button and no error", async () => {
+    const user = userEvent.setup();
+    fakeGate();
+    savePass(1, { ...PASS, exp: Date.now() / 1000 + 3600 });
+    mockFetch(cloudGate());
+    renderApp("/devices/1");
+    expect(await screen.findByText("Cloud not available")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+    expect(await screen.findByText(/via Bluetooth/)).toBeInTheDocument();
+  });
+
+  test("Cloud only in Settings: never Bluetooth, and Open is off while the gate is offline", async () => {
+    const user = userEvent.setup();
+    fakeGate();
+    mockFetch({ ...cloudGate(), "GET /api/devices": [device(offline)] });
+    renderApp("/settings/general");
+    await user.click(await screen.findByRole("radio", { name: "Cloud only" }));
+    expect(screen.queryByRole("radio", { name: "Local only" })).toBeNull();
+    cleanup();
+    renderApp("/devices/1");
+    expect(
+      await screen.findByRole("button", { name: "Open Main Gate" }),
+    ).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Connect" })).toBeNull();
+  });
 
   const LOG = Array.from({ length: 13 }, (_, i) => ({
     seq: 113 - i,
@@ -389,15 +416,11 @@ describe("gate page over Bluetooth", () => {
     expect(g.opens).toBe(0);
   });
 
-  test("a server on the gate's network offers Local instead of Cloud", async () => {
+  test("a server on the gate's network shows Local instead of Cloud", async () => {
     await pick({ lan: true, status: "closed", online: true });
     expect(
-      await screen.findByRole("combobox", { name: "Connection" }),
-    ).toHaveValue("local");
-    expect(screen.getByRole("option", { name: "Local" })).toBeEnabled();
-    expect(
-      screen.getByRole("option", { name: "Cloud (not available)" }),
-    ).toBeDisabled();
+      await screen.findByTitle("The app is connected over Local"),
+    ).toBeInTheDocument();
   });
 
   test("events too long for one Bluetooth answer are read one at a time", async () => {
@@ -428,15 +451,15 @@ describe("gate page over Bluetooth", () => {
         rules: { features: { ble: true } },
       }),
     });
+    saveRoutePref("bluetooth");
     renderApp("/devices/1");
-    const picker = await screen.findByRole("combobox", { name: "Connection" });
     let fail;
     ask.mockReset();
     ask.mockImplementationOnce(
       () => new Promise((_, reject) => (fail = reject)),
     );
     ask.mockResolvedValue(g.phone);
-    await user.selectOptions(picker, "bluetooth");
+    await user.click(await screen.findByRole("button", { name: "Connect" }));
     expect(await screen.findAllByText("Connecting…")).toHaveLength(1);
     expect(
       screen.getByRole("button", { name: "Open Main Gate" }),
@@ -453,40 +476,21 @@ describe("gate page over Bluetooth", () => {
     expect(g.onceOpens).toBe(0);
   });
 
-  test("picking Cloud asks the gate for its status now, or says why it can't", async () => {
-    const user = userEvent.setup();
+  test("Cloud only asks the gate for its status now and says why it can't", async () => {
     fakeGate();
-    savePass(1, { ...PASS, exp: Date.now() / 1000 + 3600 });
-    let answer = [
-      502,
-      { error: { message: "The gate's cloud link is not connected" } },
-    ];
-    const calls = mockFetch({
-      "GET /api/me": { name: "K", email: "k@test.local", settings: {} },
-      "GET /api/devices/1": device({
-        gateId: 7,
-        status: "unknown",
-        rules: { features: { ble: true } },
-      }),
-      "GET /api/devices/1/live": () => answer,
+    saveRoutePref("cloud");
+    mockFetch({
+      ...cloudGate({ status: "unknown" }),
+      "GET /api/devices/1/live": () => [
+        502,
+        { error: { message: "The gate's cloud link is not connected" } },
+      ],
     });
     renderApp("/devices/1");
     expect(
       await screen.findByText("The gate's cloud link is not connected"),
     ).toBeInTheDocument();
     expect(screen.queryByText("Checking…")).toBeNull();
-    const picker = screen.getByRole("combobox", { name: "Connection" });
-    await user.selectOptions(picker, "bluetooth");
-    await screen.findByText(/via Bluetooth/);
-    answer = [200, { id: 1, status: "open", online: true }];
-    await user.selectOptions(picker, "cloud");
-    expect(
-      await screen.findByText("Open", { selector: ".status-title" }),
-    ).toBeInTheDocument();
-    expect(calls.filter((c) => c === "GET /api/devices/1/live")).toHaveLength(
-      2,
-    );
-    expect(calls).not.toContain("POST /api/devices/1/open");
   });
 
   test("an older gate opens once without a session, and the list shows once", async () => {

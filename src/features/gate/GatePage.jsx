@@ -1,29 +1,52 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "react-router";
 import { useGetDeviceQuery, useGetLiveQuery } from "./gateApi";
 import { errorMessage } from "../../app/api";
-import StatusCard, { GateHeader, GateWarnings, routeFor } from "./StatusCard";
+import StatusCard, { GateHeader, GateWarnings } from "./StatusCard";
 import GuestPins from "./GuestPins";
-import Residents from "./Residents";
+import People from "./People";
 import HistoryTab from "./HistoryTab";
-import PeopleTab from "./PeopleTab";
 import { canDo } from "./can";
-import { bleView, useBleSession } from "./useBleSession";
+import { bleView, canUseBle, useBleSession } from "./useBleSession";
+import { savedPass } from "./bleOpen";
+import { pickRoute, routePref, ROUTE_NAME, useOnline } from "./route";
 import { useT } from "../../i18n";
 
 export default function GatePage() {
   const id = Number(useParams().id);
   const { data: device, error, isLoading } = useGetDeviceQuery(id);
   const [tab, setTab] = useState(null);
-  const [chosen, setRoute] = useState(null);
   const ble = useBleSession(id);
-  const route = device && routeFor(device, ble, chosen);
+  const online = useOnline();
+  const [pref] = useState(routePref);
   const live = useGetLiveQuery(id, {
-    skip: !route || route === "bluetooth",
+    skip: !device || pref === "bluetooth",
     refetchOnMountOrArgChange: true,
-    pollingInterval: device?.lan && route === "local" ? 5000 : 0,
+    pollingInterval: device?.lan ? 5000 : 0,
   });
+  const unreachable =
+    live.isError && !live.isFetching && device?.status === "unknown";
+  const down = !online || unreachable || device?.status === "offline";
+  const { route, missing } = device
+    ? pickRoute(device, { ble, down, pref })
+    : {};
   const t = useT();
+
+  const bleHere = !!device && canUseBle(device);
+  const wantsBle = route === "bluetooth" && bleHere;
+  useEffect(() => {
+    if (!wantsBle) return;
+    ble.tryConnect();
+    const back = () => !document.hidden && ble.tryConnect();
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantsBle, id]);
+  const mayFallBack = bleHere && (pref === "auto" || pref === "bluetooth");
+  useEffect(() => {
+    if (mayFallBack && online && !savedPass(id)) ble.prepare();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mayFallBack, online, id]);
 
   if (isLoading)
     return (
@@ -38,18 +61,26 @@ export default function GatePage() {
       </p>
     );
 
-  const unreachable =
-    live.isError && !live.isFetching && device.status === "unknown";
   const shown = ble.status
     ? bleView(device, ble.status)
-    : unreachable
+    : missing
       ? {
           ...device,
           status: "offline",
           online: false,
-          linkError: errorMessage(live.error),
+          linkError: t(
+            "{name} is not available for this gate. Change the connection in Settings › General.",
+            { name: t(ROUTE_NAME[route]) },
+          ),
         }
-      : device;
+      : unreachable
+        ? {
+            ...device,
+            status: "offline",
+            online: false,
+            linkError: errorMessage(live.error),
+          }
+        : device;
   const appUsers =
     !!device.gateId &&
     canDo(device, "inviteResidents", "createRenter", "extendRenter");
@@ -65,10 +96,15 @@ export default function GatePage() {
   if (!TABS.length)
     return (
       <section className="stack">
-        <GateHeader device={shown} ble={ble} route={route} onRoute={setRoute} />
+        <GateHeader device={shown} route={route} />
         <div className="gate-layout">
           <aside className="gate-side">
-            <StatusCard device={shown} ble={ble} route={route} />
+            <StatusCard
+              device={shown}
+              ble={ble}
+              route={missing ? "cloud" : route}
+              auto={pref === "auto"}
+            />
           </aside>
         </div>
       </section>
@@ -76,11 +112,16 @@ export default function GatePage() {
 
   return (
     <section className="stack">
-      <GateHeader device={shown} ble={ble} route={route} onRoute={setRoute} />
+      <GateHeader device={shown} route={route} />
       <GateWarnings device={device} />
       <div className="gate-layout">
         <aside className="gate-side">
-          <StatusCard device={shown} ble={ble} route={route} />
+          <StatusCard
+            device={shown}
+            ble={ble}
+            route={missing ? "cloud" : route}
+            auto={pref === "auto"}
+          />
         </aside>
         <div className="gate-main">
           <div role="tablist" className="tabs">
@@ -105,11 +146,14 @@ export default function GatePage() {
           >
             {active === "Family & users" && (
               <>
-                {appUsers && <PeopleTab device={device} />}
                 {canDo(device, "guestPins") && <GuestPins device={device} />}
-                {canDo(device, "editResidents", "addFamily", "credentials") && (
-                  <Residents device={device} />
-                )}
+                {(appUsers ||
+                  canDo(
+                    device,
+                    "editResidents",
+                    "addFamily",
+                    "credentials",
+                  )) && <People device={device} />}
               </>
             )}
             {active === "History" && (

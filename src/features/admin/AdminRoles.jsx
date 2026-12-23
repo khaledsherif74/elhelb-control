@@ -10,11 +10,12 @@ import { Loading } from "./AdminPages";
 
 const ROLE = {
   installer: "Installer",
-  mgmt: "Building mgmt",
-  mgmtFlat: "Building mgmt with a flat",
+  mgmt: "Building manager",
+  mgmtFlat: "Building manager with a flat",
   resident: "Resident",
   renter: "Renter",
   guard: "Guard",
+  family: "Family",
 };
 const PERM = {
   openGate: "Open the gate",

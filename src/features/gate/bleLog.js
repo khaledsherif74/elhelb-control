@@ -22,8 +22,9 @@ const entry = (e) => ({
   acked: e.ack,
 });
 
-export async function readLog(ble, before) {
-  const get = (n) => ask(ble, "log", { n, ...(before != null && { before }) });
+export async function readLog(ble, before, g) {
+  const get = (n) =>
+    ask(ble, "log", { n, ...(before != null && { before }), ...(g && { g }) });
   const body = await get(2).catch((err) => {
     if (err.message !== "bad answer") throw err;
     return get(1);

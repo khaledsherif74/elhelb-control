@@ -5,7 +5,11 @@ import Layout from "../components/Layout";
 import DevicesPage from "../features/devices/DevicesPage";
 import GatePage from "../features/gate/GatePage";
 import NotificationsPage from "../features/notifications/NotificationsPage";
-import SettingsPage from "../features/settings/SettingsPage";
+import SettingsPage, {
+  GeneralSettings,
+  NotificationSettings,
+} from "../features/settings/SettingsPage";
+import { GateSettingsPage } from "../features/settings/GateSettingsPanel";
 import AccountPage from "../features/account/AccountPage";
 import NotFound from "../pages/NotFound";
 import AdminLayout from "../features/admin/AdminLayout";
@@ -59,6 +63,15 @@ export const routes = [
               { path: "install/:id", element: <InstallGuide key="claimed" /> },
               { path: "notifications", element: <NotificationsPage /> },
               { path: "settings", element: <SettingsPage /> },
+              { path: "settings/general", element: <GeneralSettings /> },
+              {
+                path: "settings/notifications",
+                element: <NotificationSettings />,
+              },
+              {
+                path: "settings/gate/:id/:page",
+                element: <GateSettingsPage />,
+              },
               { path: "account", element: <AccountPage /> },
               {
                 path: "diagnostics/bluetooth",

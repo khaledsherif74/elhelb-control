@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useDeleteGuestPinMutation, useGetGuestPinsQuery, useSetGuestPinStatusMutation } from './gateApi'
 import { errorMessage } from '../../app/api'
-import { when, timeOf, isTodayIso } from './pin'
+import { when, timeOf, isTodayIso, guestRule } from './pin'
 import GuestPinDialog from './GuestPinDialog'
 import { useT } from '../../i18n'
 import { confirmAction } from '../../components/AskHost'
@@ -13,16 +13,16 @@ function subtitle(g, t) {
   }
   if (g.status === 'blocked') return t('Blocked')
   if (g.status === 'expired') return t('Expired {when}', { when: when(g.expiresAt, t) })
-  return g.expiresAt ? t('One use, expires {when}', { when: when(g.expiresAt, t) }) : t('One use, no expiry')
+  return guestRule(g, t, (iso) => when(iso, t))
 }
 
-const STATUS = { active: 'Active', used: 'Used', blocked: 'Blocked', expired: 'Expired' }
+const STATUS = { active: 'Active', scheduled: 'Not started', used: 'Used', blocked: 'Blocked', expired: 'Expired' }
 
 function GuestPinCard({ device, g }) {
   const [setStatus, statusState] = useSetGuestPinStatusMutation()
   const [remove, removeState] = useDeleteGuestPinMutation()
   const t = useT()
-  const live = g.status === 'active'
+  const live = g.status === 'active' || g.status === 'scheduled'
   const args = { deviceId: device.id, guestPinId: g.id }
   const error = statusState.error || removeState.error
 
@@ -65,7 +65,7 @@ export default function GuestPins({ device }) {
       </div>
       {isLoading && <p className="muted">{t('Loading…')}</p>}
       {error && <p className="error" role="alert">{t(errorMessage(error))}</p>}
-      {!isLoading && !error && pins.length === 0 && <p className="muted">{t('No guest PINs. Create a one-time PIN for a visitor.')}</p>}
+      {!isLoading && !error && pins.length === 0 && <p className="muted">{t('No guest PINs. Create one for a visitor.')}</p>}
       <div className="guest-grid">
         {pins.map((g) => <GuestPinCard key={g.id} device={device} g={g} />)}
       </div>

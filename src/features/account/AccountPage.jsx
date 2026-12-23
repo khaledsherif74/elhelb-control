@@ -229,14 +229,22 @@ function DeleteDialog({ open, onClose }) {
 }
 
 const ICON = {
+  family:
+    "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8",
   settings: "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M14 4v4M8 10v4M16 16v4",
   locations:
     "M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5",
   password: "M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4",
+  bell: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",
+  network: "M3 9a14 14 0 0 1 18 0M6 12.5a9 9 0 0 1 12 0M9 16a4.5 4.5 0 0 1 6 0M12 19.5h.01",
+  bluetooth: "m7 7 10 10-5 4V3l5 4L7 17",
+  lock: "M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4",
+  alarms: "M4 9v6h4l5 4V5L8 9H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12",
+  device: "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
   delete: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
 };
 
-export function MenuRow({ icon, label, value, to, onClick }) {
+export function MenuRow({ icon, label, hint, value, to, onClick }) {
   const body = (
     <>
       <span className="menu-icon" aria-hidden="true">
@@ -253,7 +261,10 @@ export function MenuRow({ icon, label, value, to, onClick }) {
           <path d={ICON[icon]} />
         </svg>
       </span>
-      <span className="menu-label">{label}</span>
+      <span className="menu-label">
+        {label}
+        {hint && <span className="muted small block">{hint}</span>}
+      </span>
       {value != null && <span className="menu-value">{value}</span>}
       <svg
         className="chevron"

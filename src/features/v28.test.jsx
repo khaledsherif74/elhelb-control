@@ -183,10 +183,10 @@ describe("v28", () => {
       "GET /api/devices/1/system": { network: null, bluetooth: null, health: null, time: { now: "2026-12-21T12:31:00.000Z", clock: "synced", tz: "EET-2EEST", utcOffsetMin: 120, dst: false } },
     });
     renderApp("/settings");
-    expect(await screen.findByRole("region", { name: "Time" })).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Network" })).toBeNull());
-    expect(screen.queryByRole("region", { name: "Bluetooth" })).toBeNull();
-    expect(screen.getByRole("region", { name: "Alarms & sounds" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /^Alarms and sounds/ })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("link", { name: /^Network/ })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("link", { name: /^Bluetooth/ })).toBeNull());
+    expect(await openGateSettings(userEvent.setup(), "Time")).toBeInTheDocument();
     expect(screen.queryByText("Your access to this gate doesn't allow this")).toBeNull();
   });
 
@@ -244,7 +244,7 @@ describe("v28", () => {
     const pattern = screen.getByLabelText("Pattern (on/off in ms)");
     await user.clear(pattern);
     await user.type(pattern, "200/200");
-    await user.click(within(pattern.closest("label")).getByRole("button", { name: "Save" }));
+    await user.tab();
     await waitFor(() => expect(sent).toContainEqual(["ring", { pattern: "200/200" }]));
   });
 });

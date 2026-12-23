@@ -31,7 +31,6 @@ export default function NotificationPrefs() {
   if (!prefs.length) return null;
   return (
     <section className="settings-section">
-      <h2>{t("Phone notifications")}</h2>
       <ul className="group" role="list">
         {prefs.map((p) => (
           <li key={p.event} className="set-row">

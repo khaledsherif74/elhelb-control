@@ -160,12 +160,12 @@ describe("settings", () => {
   test("switching to Arabic sets RTL and translates the app", async () => {
     const user = userEvent.setup();
     setup();
-    renderApp("/settings");
+    renderApp("/settings/general");
     await user.click(await screen.findByRole("radio", { name: "العربية" }));
     await waitFor(() => expect(document.documentElement.dir).toBe("rtl"));
     expect(document.documentElement.lang).toBe("ar");
     expect(
-      screen.getByRole("heading", { name: "الإعدادات" }),
+      screen.getByRole("heading", { name: "عام" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "الأجهزة" })).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: "داكن" }));
@@ -363,14 +363,11 @@ describe("gate tabs", () => {
       },
     });
     renderApp("/settings");
-    const alarms = await openGateSettings(user, "Alarms & sounds");
-    await user.clear(
-      await within(alarms).findByLabelText("Door left open limit"),
-    );
-    await user.type(
-      within(alarms).getByLabelText("Door left open limit"),
-      "10",
-    );
+    const codes = await openGateSettings(user, "Keypad & codes");
+    const tries = () => within(codes).getByLabelText("Lock after wrong PINs");
+    await within(codes).findByLabelText("Lock after wrong PINs");
+    await user.clear(tries());
+    await user.type(tries(), "10");
 
     const lock = await openGateSettings(user, "Lock & door");
     await user.click(
@@ -378,24 +375,19 @@ describe("gate tabs", () => {
         name: "Exit button opens the gate",
       }),
     );
-    await user.click(
-      within(lock).getByRole("button", { name: "Save to Main Gate" }),
-    );
     expect(await within(lock).findByText("Saved")).toBeInTheDocument();
     expect(patched).toEqual([{ exitOpens: false }]);
 
     await waitFor(() =>
-      expect(within(alarms).getByLabelText("Door left open limit")).toHaveValue(
-        10,
-      ),
+      expect(tries()).toHaveValue(10),
     );
     await user.click(
-      within(alarms).getByRole("button", { name: "Save to Main Gate" }),
+      within(codes).getByRole("button", { name: "Save to Main Gate" }),
     );
     await waitFor(() =>
       expect(patched).toEqual([
         { exitOpens: false },
-        { alarms: [{ id: 1, limit: 10 }] },
+        { lockAfter: 10 },
       ]),
     );
   });
@@ -441,22 +433,19 @@ describe("gate tabs", () => {
     let form = await openGateSettings(user, "Lock & door");
     await user.click(
       await within(form).findByRole("checkbox", {
-        name: "Exit button opens the gate",
-      }),
-    );
-    await user.click(
-      within(form).getByRole("checkbox", {
         name: /Also save to my other gates \(1\)/,
       }),
     );
     await user.click(
-      within(form).getByRole("button", { name: "Save to 2 gates" }),
+      await within(form).findByRole("checkbox", {
+        name: "Exit button opens the gate",
+      }),
     );
     expect(
       await within(form).findByText("Saved to 2 gates"),
     ).toBeInTheDocument();
 
-    form = await openGateSettings(user, "Alarms & sounds");
+    form = await openGateSettings(user, "Alarms and sounds");
     await user.clear(within(form).getByLabelText("Door left open limit"));
     await user.type(within(form).getByLabelText("Door left open limit"), "10");
     await user.click(
@@ -476,5 +465,34 @@ describe("gate tabs", () => {
       ["PATCH 1/settings", { alarms: [{ id: 1, limit: 10 }] }],
       ["PATCH 2/settings", { alarms: [{ id: 1, limit: 10 }] }],
     ]);
+  });
+
+  test("settings: a switch the gate refuses goes back, and a page with only switches has no Save button", async () => {
+    const user = userEvent.setup();
+    setup();
+    const duress = { lockAfter: 0, lockFirstMin: 1, lockMaxMin: 15, minPin: 5, duressReverse: true, alarms: [] };
+    const d = device({
+      firmware: "30.14",
+      gateId: 3,
+      role: "OWNER",
+      can: { securitySettings: "all" },
+      rules: { version: 30, pinLength: { min: 4, max: 12 }, features: { installerSettings: true, fixedSecurity: true } },
+    });
+    mockFetch({
+      "GET /api/me": () => [200, me],
+      "GET /api/notifications": notes,
+      "GET /api/locations": [{ id: 1, name: "Alex" }],
+      "GET /api/devices": [d],
+      "GET /api/devices/1": d,
+      "GET /api/devices/1/settings": duress,
+      "PATCH /api/devices/1/settings": () => [400, { error: { message: "Refused" } }],
+    });
+    renderApp("/settings");
+    const page = await openGateSettings(user, "Keypad & codes");
+    const sw = await within(page).findByRole("checkbox", { name: /duress/ });
+    expect(within(page).queryByRole("button", { name: /^Save/ })).toBeNull();
+    await user.click(sw);
+    expect(await within(page).findByRole("alert")).toHaveTextContent("Refused");
+    expect(sw).toBeChecked();
   });
 });

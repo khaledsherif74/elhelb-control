@@ -1244,6 +1244,7 @@ button {
 .round-btn:hover {
   color: var(--text);
 }
+.back-btn:not(.m-only),
 .round-btn {
   display: flex;
 }
@@ -2013,29 +2014,27 @@ textarea {
   align-items: center;
   gap: 8px;
 }
-.route-picker {
+.route-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.route-badge.route-off {
+  background: var(--fill);
+  color: var(--muted);
+}
+.route-down {
   display: flex;
   align-items: center;
-  gap: 4px;
-  height: 32px;
-  padding: 0 6px;
-  border-radius: 10px;
-  border: 1px solid var(--divider);
-  background: var(--card);
-  color: var(--primary);
-}
-.route-picker svg {
-  width: 16px;
-  height: 16px;
-}
-.route-picker select {
-  width: 84px;
-  padding: 0;
-  border: 0;
-  background: var(--card);
-  color: var(--text);
-  font-size: 13px;
-  cursor: pointer;
+  justify-content: center;
+  gap: 12px;
 }
 .status-tiles {
   display: flex;
@@ -2626,11 +2625,6 @@ textarea {
     line-height: 1.3;
   }
 }
-/* Settings page: a gate's sections one under the other */
-.section-title {
-  font-size: 20px;
-  margin: 8px 0 0;
-}
 .sections-group {
   margin-top: 12px;
   padding-top: 16px;
@@ -2639,15 +2633,156 @@ textarea {
 
 /* Phone: a person's role and buttons go under the name instead of over it */
 @media (max-width: 480px) {
-  .set-row:has(> .alarm-text + .row-actions) {
+  .set-row:has(> .alarm-text ~ .row-actions > :nth-child(2)) {
     flex-wrap: wrap;
   }
-  .set-row > .alarm-text:has(+ .row-actions) {
-    flex: 1 1 100%;
+  .set-row > .alarm-text:has(~ .row-actions) {
+    flex: 1 1 60%;
     overflow-wrap: anywhere;
   }
-  .set-row > .alarm-text + .row-actions {
+  .set-row > .alarm-text ~ .row-actions:has(> :nth-child(2)) {
     flex: 1 1 100%;
     align-items: center;
   }
+}
+.pill-gate {
+  background: var(--primary-soft);
+  color: var(--primary);
+  align-self: flex-start;
+}
+.pill-warn {
+  background: var(--unlocked-bg);
+  color: var(--unlocked-fg);
+}
+.menu-label .block {
+  display: block;
+}
+.menu-row:has(.menu-label .block) {
+  min-height: 60px;
+}
+.person {
+  padding: 16px;
+  border-radius: var(--radius-card);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.person-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.people-head {
+  display: flex;
+  gap: 8px;
+}
+.people-head > input {
+  background: var(--card);
+  flex: 1;
+  min-width: 0;
+}
+.person .btn-sm {
+  padding: 0 10px;
+  flex-shrink: 0;
+}
+.person .person-actions {
+  gap: 6px;
+}
+.maybe {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+/* Settings: the titles and hints set the space between the cards, nothing else does */
+.settings-body {
+  display: flex;
+  flex-direction: column;
+}
+.settings-body > .group-form {
+  display: contents;
+}
+.settings-body > .group-title:first-child,
+.settings-body > :first-child > .group-title:first-child {
+  margin-top: 0;
+}
+.settings-body .error {
+  margin: 7px 16px 0;
+}
+.settings-body .copy-all {
+  background: var(--card);
+  border-radius: var(--radius-card);
+}
+.settings-body .set-row .error,
+.settings-body .set-row .ok-text {
+  margin: 0;
+}
+.settings-body > .row-actions {
+  margin-top: 10px;
+}
+.settings-body .warn-text {
+  margin: 0 16px 7px;
+}
+/* The one Save button of a page comes after everything on it */
+.settings-body .save-note {
+  order: 1;
+}
+.settings-body .save-all {
+  order: 1;
+  margin-top: 22px;
+}
+.sub-head h1 {
+  min-width: 0;
+}
+.sub-head > .pill-gate {
+  align-self: center;
+  flex-shrink: 0;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .sub-head:has(> .pill-gate) {
+    gap: 8px;
+  }
+  .sub-head:has(> .pill-gate) h1 {
+    font-size: 21px;
+  }
+}
+/* People: the family sits inside its owner's card */
+.family {
+  border-top: 0.5px solid var(--divider);
+  padding-inline-start: 16px;
+}
+.family > .person {
+  padding: 12px 0;
+  background: none;
+  box-shadow: none;
+  border: 0;
+  border-bottom: 0.5px solid var(--divider);
+  border-radius: 0;
+}
+.family-count {
+  display: block;
+  padding-top: 12px;
+  text-align: end;
+}
+.once {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 16px;
+}
+.once .pin-badge {
+  font-size: 1.4rem;
+  white-space: nowrap;
+  user-select: all;
+  max-width: none;
+}
+.owner-card,
+.once {
+  background: var(--fill);
 }

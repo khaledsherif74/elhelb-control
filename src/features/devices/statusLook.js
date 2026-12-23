@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { scopeOf } from "../gate/can";
 
 export const STATUS = {
   closed: { label: "Closed", tone: "closed" },
@@ -78,6 +79,28 @@ export function describeEntry(e, t) {
   }
 }
 
+const openedTime = (iso) => {
+  const d = new Date(iso);
+  const time = { hour: "numeric", minute: "2-digit", hour12: true };
+  return d.toDateString() === new Date().toDateString()
+    ? d.toLocaleTimeString("en-US", time)
+    : d.toLocaleString("en-US", { day: "numeric", month: "short", ...time });
+};
+
+function lastOpened(device, t) {
+  const e = device.lastOpen;
+  if (!e?.time) return null;
+  const log = scopeOf(device, "activityLog");
+  const mayName =
+    log === "all" ||
+    (log === "own" && e.who?.includes(`(flat ${device.flat})`));
+  const by = e.source === "x" ? t("Exit button") : mayName ? e.who : null;
+  const time = openedTime(e.time);
+  return by
+    ? t("Last opened {time} - {who}", { time, who: by })
+    : t("Last opened {time}", { time });
+}
+
 export function eventText(device, t) {
   if (device.status === "offline")
     return device.lastSeenAt
@@ -87,6 +110,8 @@ export function eventText(device, t) {
     return t(device.doorNote ?? "Checking connection…");
   if (device.status === "unlocked")
     return t("Lock released, the gate has not been pushed open");
+  const opened = lastOpened(device, t);
+  if (opened) return opened;
   const e = device.last;
   if (!e) return t(STATUS[device.status]?.label ?? "");
   return e.time

@@ -2,9 +2,20 @@ import { useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { Navigate, Outlet, useLocation } from "react-router";
 import { refreshSession } from "./refreshSession";
+import ChoosePassword from "./ChoosePassword";
 import { useT } from "../../i18n";
 
+function onlyOneTime(token) {
+  try {
+    const part = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return !!JSON.parse(atob(part)).chg;
+  } catch {
+    return false;
+  }
+}
+
 export default function RequireAuth() {
+  const oneTime = useSelector((s) => onlyOneTime(s.auth.accessToken));
   const status = useSelector((s) => s.auth.status);
   const dispatch = useDispatch();
   const location = useLocation();
@@ -14,7 +25,7 @@ export default function RequireAuth() {
     if (status === "checking") refreshSession(dispatch);
   }, [status, dispatch]);
 
-  if (status === "in") return <Outlet />;
+  if (status === "in") return oneTime ? <ChoosePassword /> : <Outlet />;
   if (status === "out")
     return <Navigate to="/login" replace state={{ from: location }} />;
   if (status === "unreachable")

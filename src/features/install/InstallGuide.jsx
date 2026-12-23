@@ -9,7 +9,7 @@ import {
 import { useOpenDeviceMutation } from "../devices/devicesApi";
 import AddDeviceDialog from "../devices/AddDeviceDialog";
 import { errorMessage } from "../../app/api";
-import { flatProps } from "../gate/ResidentDialog";
+import { flatProps } from "../gate/PersonDialog";
 import { useT } from "../../i18n";
 
 const STEPS = [

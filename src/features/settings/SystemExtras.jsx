@@ -13,9 +13,10 @@ import {
   useKeypadActionMutation,
   useGetDeviceSystemQuery,
 } from "../gate/gateApi";
-import { scopeOf } from "../gate/can";
+import { scopeOf, installerHere } from "../gate/can";
 import {
   AddBluDialog,
+  BluDeviceDialog,
   BluTestDialog,
   PRESS,
   PressDialog,
@@ -157,13 +158,23 @@ export function WifiDialog({ device, slot, ssid = "", onClose }) {
   );
 }
 
-export function WifiActions({ device, networks }) {
+const signalText = (dbm) =>
+  dbm == null
+    ? "Connected"
+    : dbm >= -67
+      ? "Connected, good signal"
+      : dbm >= -75
+        ? "Connected, fair signal"
+        : "Connected, weak signal";
+
+export function WifiActions({ device, networks, now }) {
   const t = useT();
   const [editing, setEditing] = useState(null);
   const [remove, removeState] = useRemoveWifiMutation();
   const [scan, scanState] = useScanWifiMutation();
   const [readScan, { data: found, isFetching }] = useLazyGetWifiScanQuery();
   const [done, setDone] = useState(null);
+  const inUse = (n) => now.connected && !!n.ssid && n.ssid === now.ssid;
   const canChange = scopeOf(device, "restart") === "all";
 
   const startScan = async () => {
@@ -200,13 +211,18 @@ export function WifiActions({ device, networks }) {
       {networks.map((n, i) => (
         <div key={i} className="set-row">
           <span className="alarm-text">
-            <span>{t("Network {n}", { n: i + 1 })}</span>
+            <span>{n.ssid ?? t(i ? "Second network" : "First network")}</span>
             <span className="muted small">
-              {n.ssid
-                ? `${n.ssid} · ${n.staticIp ? t("Fixed IP") : t("Automatic IP")}`
-                : t("Not set")}
+              {!n.ssid
+                ? t("Not set")
+                : inUse(n)
+                  ? [t(signalText(now.signal)), canChange && now.ip]
+                      .filter(Boolean)
+                      .join(" · ")
+                  : t("Saved")}
             </span>
           </span>
+          {inUse(n) && <span className="pill pill-gate">{t("In use")}</span>}
           {canChange && (
             <span className="row-actions">
               <button
@@ -299,7 +315,7 @@ export function HotspotActions({ device, hotspot }) {
   const [open, setOpen] = useState(false);
   const [pw, setPw] = useState("");
   const [done, setDone] = useState(null);
-  if (scopeOf(device, "restart") !== "all") return null;
+  const canChange = scopeOf(device, "restart") === "all";
   const toggle = (on) =>
     save({ deviceId: device.id, on })
       .unwrap()
@@ -323,31 +339,38 @@ export function HotspotActions({ device, hotspot }) {
       <div className="group">
         <label className="set-row">
           <span className="alarm-text">
-            <span>{t("Hotspot on standby")}</span>
+            <span>{t("Hotspot")}</span>
             <span className="muted small">
-              {t(
-                "Off: the hotspot only opens from the Shelly button (hold 20 s), or with no WiFi at all.",
-              )}
+              {hotspot.active
+                ? t("Open now")
+                : hotspot.on
+                  ? t("On standby: opens when the WiFi is lost")
+                  : t(
+                      "Off: opens only from the Shelly button or with no WiFi at all",
+                    )}
             </span>
           </span>
           <input
             type="checkbox"
             className="switch"
             checked={hotspot.on}
-            disabled={state.isLoading}
+            disabled={!canChange || state.isLoading}
             onChange={(e) => toggle(e.target.checked)}
           />
         </label>
-        <div className="set-row">
-          <span>{t("Hotspot password")}</span>
-          <button
-            type="button"
-            className="btn btn-sm btn-outline"
-            onClick={() => setOpen(true)}
-          >
-            {t("Change hotspot password")}
-          </button>
-        </div>
+        {canChange && (
+          <div className="set-row">
+            <span>{t("Password")}</span>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline"
+              aria-label={t("Change hotspot password")}
+              onClick={() => setOpen(true)}
+            >
+              {t("Change")}
+            </button>
+          </div>
+        )}
       </div>
       {!open && <Err error={state.error} />}
       {done && (
@@ -470,7 +493,7 @@ export function BluButtons({ device, installer = false, title = !installer }) {
   });
   const [edit, editState] = useEditBluButtonMutation();
   const [remove, removeState] = useRemoveBluButtonMutation();
-  const [dialog, setDialog] = useState(null); // { what, b }
+  const [dialog, setDialog] = useState(null);
   const canBlock = scopeOf(device, "blockResidents") === "all";
   if (data === null) return null;
   const canEdit = installer && scopeOf(device, "lockSettings") === "all";
@@ -502,7 +525,9 @@ export function BluButtons({ device, installer = false, title = !installer }) {
   };
   return (
     <>
-      {title && <h3 className="group-title">{t("Buttons and door sensors")}</h3>}
+      {title && (
+        <h3 className="group-title">{t("Buttons and door sensors")}</h3>
+      )}
       {isLoading && <p className="muted group-foot">{t("Loading…")}</p>}
       <Err error={error || editState.error || removeState.error} />
       {data.length ? (
@@ -527,6 +552,7 @@ export function BluButtons({ device, installer = false, title = !installer }) {
                 <span className="muted small">
                   {[
                     b.blocked ? t("Blocked") : null,
+                    b.plain ? t("Not encrypted") : null,
                     b.unreadable
                       ? t("Heard, but the gate can't read it")
                       : null,
@@ -555,6 +581,7 @@ export function BluButtons({ device, installer = false, title = !installer }) {
                   canEdit &&
                   act("test", b, "Test")}
                 {canEdit && act("edit", b, "Edit")}
+                {newer && canEdit && act("device", b, "More")}
                 {canEdit && (
                   <button
                     type="button"
@@ -587,7 +614,11 @@ export function BluButtons({ device, installer = false, title = !installer }) {
         </ul>
       ) : (
         !isLoading &&
-        !error && <p className="muted group-foot">{t("No buttons or door sensors yet.")}</p>
+        !error && (
+          <p className="muted group-foot">
+            {t("No buttons or door sensors yet.")}
+          </p>
+        )
       )}
       {canEdit && newer && (
         <div>
@@ -610,6 +641,13 @@ export function BluButtons({ device, installer = false, title = !installer }) {
       </p>
       {dialog?.what === "edit" && (
         <BluDialog device={device} button={dialog.b} onClose={closeDialog} />
+      )}
+      {dialog?.what === "device" && (
+        <BluDeviceDialog
+          device={device}
+          button={dialog.b}
+          onClose={closeDialog}
+        />
       )}
       {dialog?.what === "press" && (
         <PressDialog device={device} button={dialog.b} onClose={closeDialog} />
@@ -636,7 +674,9 @@ export function BluButtons({ device, installer = false, title = !installer }) {
 
 export function KeypadTools({ device }) {
   const t = useT();
-  const allowed = scopeOf(device, "installerMode") === "all";
+  const allowed =
+    scopeOf(device, "installerMode") === "all" &&
+    (!device.rules?.features?.installerSettings || installerHere(device));
   const { data, error } = useGetKeypadQuery(device.id, {
     skip: !device.online || !allowed || !device.rules?.features?.network,
     refetchOnMountOrArgChange: true,
@@ -676,6 +716,23 @@ export function KeypadTools({ device }) {
               {t("Test keypad")}
             </button>
           </div>
+          {device.rules.features.installerCodes && (
+            <div className="set-row">
+              <span className="alarm-text">
+                <span>{t("Test alarm sound")}</span>
+                <span className="muted small">
+                  {t("Sounds on the keypad for 5 seconds")}
+                </span>
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm btn-outline"
+                onClick={() => run("alarm-test", {}, "Listen to the keypad")}
+              >
+                {t("Test alarm")}
+              </button>
+            </div>
+          )}
           <div className="set-row">
             <span>{t("Wrong PINs lock")}</span>
             {data.keypadLockSec > 0 ? (
@@ -763,31 +820,21 @@ export function KeypadTools({ device }) {
             </label>
             <label className="set-row">
               <span>{t("Pattern (on/off in ms)")}</span>
-              <span className="row-actions">
-                <input
-                  className="mono pattern-input"
-                  value={pattern ?? ring.pattern}
-                  onChange={(e) => setPattern(e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="btn btn-sm btn-outline"
-                  disabled={pattern == null || ringState.isLoading}
-                  onClick={() =>
-                    setRing({
-                      deviceId: device.id,
-                      pattern: pattern.replace(/\s+/g, ""),
-                    })
+              <input
+                className="mono pattern-input"
+                value={pattern ?? ring.pattern}
+                onChange={(e) => setPattern(e.target.value)}
+                onBlur={() => {
+                  const v = pattern?.replace(/\s+/g, "");
+                  if (v && v !== ring.pattern)
+                    setRing({ deviceId: device.id, pattern: v })
                       .unwrap()
                       .then(
                         () => setPattern(null),
                         () => {},
-                      )
-                  }
-                >
-                  {t("Save")}
-                </button>
-              </span>
+                      );
+                }}
+              />
             </label>
           </div>
           <Err error={ringState.error} />

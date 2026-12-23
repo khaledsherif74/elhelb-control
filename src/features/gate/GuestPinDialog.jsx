@@ -2,7 +2,7 @@ import { useState } from "react";
 import Dialog from "../../components/Dialog";
 import { useAddGuestPinMutation } from "./gateApi";
 import { errorMessage } from "../../app/api";
-import { generatePin } from "./pin";
+import { generatePin, guestRule, hoursText } from "./pin";
 import { useT } from "../../i18n";
 
 const toLocalInput = (d) =>
@@ -10,20 +10,16 @@ const toLocalInput = (d) =>
     .toISOString()
     .slice(0, 16);
 
-function defaultExpiry() {
+const HOUR = 3600e3;
+function defaultExpiry(maxHours = 24) {
   const sixPm = new Date();
   sixPm.setHours(18, 0, 0, 0);
-  return toLocalInput(
-    sixPm > new Date() ? sixPm : new Date(Date.now() + 24 * 3600e3),
-  );
+  const day = sixPm > new Date() ? +sixPm : Date.now() + 24 * HOUR;
+  return toLocalInput(new Date(Math.min(day, Date.now() + maxHours * HOUR)));
 }
 
 async function sharePin(device, created, setNote, t) {
-  const rule = created.expiresAt
-    ? t("One use, expires {when}", {
-        when: new Date(created.expiresAt).toLocaleString(),
-      })
-    : t("One use, no expiry");
+  const rule = guestRule(created, t, (iso) => new Date(iso).toLocaleString());
   const text = t(
     "PIN for {gate}: {pin}# (type it on the keypad, then #). {rule}",
     {
@@ -45,22 +41,26 @@ async function sharePin(device, created, setNote, t) {
 
 export default function GuestPinDialog({ device, open, onClose }) {
   const [add, { isLoading, error, reset }] = useAddGuestPinMutation();
-  const [form, setForm] = useState(() => ({
+  const maxHours =
+    device.role === "MEMBER" && !device.admin
+      ? device.limits?.guestHours
+      : undefined;
+  const blank = () => ({
     name: "",
     pin: generatePin(device.rules),
-    expires: defaultExpiry(),
-  }));
+    starts: "",
+    expires: defaultExpiry(maxHours),
+    oneUse: true,
+  });
+  const [form, setForm] = useState(blank);
   const [created, setCreated] = useState(null);
   const [note, setNote] = useState("");
   const { min, max } = device.rules.pinLength;
   const t = useT();
+  const dates = !!device.rules?.features?.guestDates;
 
   const close = () => {
-    setForm({
-      name: "",
-      pin: generatePin(device.rules),
-      expires: defaultExpiry(),
-    });
+    setForm(blank());
     setCreated(null);
     setNote("");
     reset();
@@ -76,6 +76,10 @@ export default function GuestPinDialog({ device, open, onClose }) {
         ...(form.expires && {
           expiresAt: new Date(form.expires).toISOString(),
         }),
+        ...(form.starts && {
+          startsAt: new Date(form.starts).toISOString(),
+        }),
+        ...(!form.oneUse && { oneUse: false }),
       }).unwrap();
       setCreated(res);
     } catch {
@@ -125,7 +129,7 @@ export default function GuestPinDialog({ device, open, onClose }) {
             onChange={(e) => setForm({ ...form, name: e.target.value })}
             placeholder={t("Delivery")}
             required
-            maxLength={80}
+            maxLength={40}
           />
         </label>
         <div className="field">
@@ -153,18 +157,65 @@ export default function GuestPinDialog({ device, open, onClose }) {
             </button>
           </div>
           <span className="hint">
-            {t("Works once. On the keypad: type the PIN, then #.")}
+            {t(
+              form.oneUse
+                ? "Works once. On the keypad: type the PIN, then #."
+                : "On the keypad: type the PIN, then #.",
+            )}
           </span>
         </div>
+        {dates && (
+          <>
+            <label className="set-row">
+              <span>{t("Works once only")}</span>
+              <input
+                type="checkbox"
+                className="switch"
+                checked={form.oneUse}
+                onChange={(e) => setForm({ ...form, oneUse: e.target.checked })}
+              />
+            </label>
+            <label className="field">
+              {t("Starts")}
+              <input
+                type="datetime-local"
+                value={form.starts}
+                max={form.expires || undefined}
+                onChange={(e) => setForm({ ...form, starts: e.target.value })}
+              />
+              <span className="hint">{t("Leave empty to start now.")}</span>
+            </label>
+          </>
+        )}
         <label className="field">
           {t("Expires")}
           <input
             type="datetime-local"
             value={form.expires}
-            min={toLocalInput(new Date())}
+            min={form.starts || toLocalInput(new Date())}
+            max={
+              maxHours &&
+              toLocalInput(
+                new Date(
+                  +(form.starts ? new Date(form.starts) : new Date()) +
+                    maxHours * HOUR,
+                ),
+              )
+            }
+            required={!form.oneUse || !!maxHours}
             onChange={(e) => setForm({ ...form, expires: e.target.value })}
           />
-          <span className="hint">{t("Leave empty for no expiry.")}</span>
+          <span className="hint">
+            {maxHours
+              ? t("A guest PIN can last {time} here.", {
+                  time: hoursText(maxHours, t),
+                })
+              : t(
+                  form.oneUse
+                    ? "Leave empty for no expiry."
+                    : "A PIN that works more than once needs an end date.",
+                )}
+          </span>
         </label>
         {error && (
           <p className="error" role="alert">

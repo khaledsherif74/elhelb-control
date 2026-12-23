@@ -15,16 +15,14 @@ import {
 import { GateState, Loading, when } from "./AdminPages";
 import { useGetDeviceQuery } from "../gate/gateApi";
 import StatusCard, { GateWarnings } from "../gate/StatusCard";
-import PeopleTab from "../gate/PeopleTab";
 import GuestPins from "../gate/GuestPins";
-import Residents from "../gate/Residents";
+import People from "../gate/People";
 import HistoryTab from "../gate/HistoryTab";
-import GateSettingsPanel, {
-  installerHere,
-} from "../settings/GateSettingsPanel";
+import GateSettingsPanel from "../settings/GateSettingsPanel";
+import { installerHere } from "../gate/can";
 
 const ROLE = {
-  OWNER: "Building mgmt",
+  OWNER: "Building manager",
   MEMBER: "Resident",
   INSTALLER: "Installer",
   GUARD: "Guard",
@@ -103,9 +101,8 @@ export default function AdminGate() {
                 )}
                 {active === "Family & users" && (
                   <>
-                    <PeopleTab device={device} />
                     <GuestPins device={device} />
-                    <Residents device={device} />
+                    <People device={device} />
                   </>
                 )}
                 {active === "History" && <HistoryTab device={device} />}
@@ -147,7 +144,7 @@ function Facts({ g }) {
     [
       "People",
       [
-        ["Building mgmt", names("OWNER")],
+        ["Building manager", names("OWNER")],
         ["Residents", count("MEMBER").length],
         ["Installer", names("INSTALLER")],
       ],

@@ -1,12 +1,12 @@
 import { Link } from "react-router";
 import { useT } from "../i18n";
 
-export default function BackLink({ to, className = "" }) {
+export default function BackLink({ to, always = false }) {
   const t = useT();
   return (
     <Link
       to={to}
-      className={`back-btn m-only ${className}`}
+      className={`back-btn${always ? "" : " m-only"}`}
       aria-label={t("Back")}
     >
       <svg

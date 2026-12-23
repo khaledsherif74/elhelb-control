@@ -75,9 +75,9 @@ describe("v27", () => {
     mockFetch({
       "GET /api/me": me,
       "GET /api/devices/1": device({ rules: rules27, firmware: "27" }),
-      "GET /api/devices/1/residents": () => {
+      "GET /api/devices/1/people": () => {
         reads++;
-        return [200, { residents: [] }];
+        return [200, { people: [] }];
       },
       "GET /api/devices/1/guest-pins": [],
       "GET /api/devices/1/log": [],
@@ -89,7 +89,7 @@ describe("v27", () => {
     await waitFor(() => expect(reads).toBe(2));
   });
 
-  test("settings: a claimed gate shows its cloud link and the backup download; pulse is read-only", async () => {
+  test("settings: a claimed gate shows the backup download and no Cloud section; pulse is read-only", async () => {
     const user = userEvent.setup();
     let downloads = 0;
     mockFetch({
@@ -107,9 +107,8 @@ describe("v27", () => {
     URL.createObjectURL = vi.fn(() => "blob:x");
     URL.revokeObjectURL = vi.fn();
     renderApp("/settings");
-    let form = await openGateSettings(user, "Cloud");
-    expect(await within(form).findByText("Connected")).toBeInTheDocument();
-    form = await openGateSettings(user, "Lock & door");
+    let form = await openGateSettings(user, "Lock & door");
+    expect(screen.queryByText("Cloud")).toBeNull();
     expect(await within(form).findByLabelText("Open pulse")).toHaveAttribute("readonly");
     form = await openGateSettings(user, "Device");
     expect(within(form).queryByRole("button", { name: "Use limited login" })).toBeNull();

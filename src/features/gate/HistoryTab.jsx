@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { useGetLogQuery } from "./gateApi";
+import {
+  useAckLogAlarmMutation,
+  useGetLogPageQuery,
+  useGetLogQuery,
+  useLazyGetLogPageQuery,
+} from "./gateApi";
 import { ask, canReadBleLog, readLog } from "./bleLog";
-import { canDo } from "./can";
+import { canDo, scopeOf } from "./can";
 import { errorMessage } from "../../app/api";
 import { describeEntry, hhmm } from "../devices/statusLook";
 import { useT } from "../../i18n";
@@ -17,7 +22,44 @@ const day = (iso, t) => {
   });
 };
 
-function Activity({ log, loading, error, onRefresh, busy, onAck, children }) {
+const GROUPS = [
+  [null, "All"],
+  ["o", "Openings"],
+  ["d", "Denied"],
+  ["a", "Alarms"],
+  ["s", "System"],
+];
+
+function Filters({ g, onPick }) {
+  const t = useT();
+  return (
+    <div className="chips" role="group" aria-label={t("Filter")}>
+      {GROUPS.map(([value, label]) => (
+        <button
+          key={label}
+          type="button"
+          className={`chip${g === value ? " chip-on" : ""}`}
+          aria-pressed={g === value}
+          onClick={() => onPick(value)}
+        >
+          {t(label)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Activity({
+  log,
+  loading,
+  error,
+  onRefresh,
+  busy,
+  onAck,
+  filters,
+  note,
+  children,
+}) {
   const t = useT();
   return (
     <section className="stack" aria-label={t("History")}>
@@ -31,6 +73,8 @@ function Activity({ log, loading, error, onRefresh, busy, onAck, children }) {
           {t("Refresh")}
         </button>
       </div>
+      {filters}
+      {note && <p className="error small">{note}</p>}
       {error && (
         <p className="error" role="alert">
           {error}
@@ -104,10 +148,85 @@ function ServerHistory({ device }) {
   );
 }
 
+function PagedHistory({ device, g, filters }) {
+  const t = useT();
+  const args = { deviceId: device.id, ...(g && { g }) };
+  const first = useGetLogPageQuery(args);
+  const [loadOlder, olderState] = useLazyGetLogPageQuery();
+  const [ack, ackState] = useAckLogAlarmMutation();
+  const [older, setOlder] = useState(null);
+
+  const newest = first.data?.entries ?? [];
+  const next = older ? older.next : first.data?.next;
+  const more = async () => {
+    try {
+      const page = await loadOlder({ ...args, before: next }).unwrap();
+      setOlder((o) => ({
+        entries: [...newest, ...(o?.entries ?? []), ...page.entries],
+        next: page.next,
+      }));
+    } catch {
+      /* shown below */
+    }
+  };
+  const byId = new Map(
+    [...(older?.entries ?? []), ...newest].map((e) => [e.id, e]),
+  );
+  const log = [...byId.values()].sort((a, b) => b.id - a.id);
+  const alarms = first.data?.alarms;
+  const error = first.error || olderState.error || ackState.error;
+  const onAck = async (seq) => {
+    try {
+      await ack({ deviceId: device.id, seq }).unwrap();
+      setOlder(
+        (o) =>
+          o && {
+            ...o,
+            entries: o.entries.map((e) =>
+              e.id === seq ? { ...e, acked: true } : e,
+            ),
+          },
+      );
+    } catch {
+      /* shown above the list */
+    }
+  };
+  return (
+    <Activity
+      log={log}
+      loading={first.isLoading}
+      error={error && t(errorMessage(error))}
+      onRefresh={first.refetch}
+      busy={first.isFetching || ackState.isLoading}
+      onAck={canDo(device, "handleAlarms") ? onAck : undefined}
+      filters={filters}
+      note={
+        alarms?.waiting > 0 &&
+        [
+          t("Alarms waiting: {n}", { n: alarms.waiting }),
+          alarms.system > 0 && t("system problems: {n}", { n: alarms.system }),
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      }
+    >
+      {next != null && (
+        <button
+          className="btn btn-outline"
+          disabled={olderState.isFetching}
+          onClick={more}
+        >
+          {olderState.isFetching ? t("Loading…") : t("Load more")}
+        </button>
+      )}
+    </Activity>
+  );
+}
+
 const READS_PER_PAGE = 5;
 const UPDATE_MS = 10_000;
 
-function BleHistory({ device, ble }) {
+function BleHistory({ device, ble, g, filters }) {
   const t = useT();
   const [log, setLog] = useState([]);
   const [next, setNext] = useState(null);
@@ -152,7 +271,7 @@ function BleHistory({ device, ble }) {
       }
       let at = before;
       for (let i = 0; i < READS_PER_PAGE; i++) {
-        const page = await readLog(ble, at);
+        const page = await readLog(ble, at, g);
         if (!current()) return;
         setLog((shown) => [...shown, ...page.entries]);
         setNext(page.next);
@@ -180,7 +299,7 @@ function BleHistory({ device, ble }) {
       let at;
       let joined = false;
       for (let i = 0; i < READS_PER_PAGE && !joined && at !== null; i++) {
-        const page = await readLog(ble, at);
+        const page = await readLog(ble, at, g);
         if (mine !== turn.current) return;
         fresh.push(...page.entries);
         at = page.next;
@@ -228,6 +347,7 @@ function BleHistory({ device, ble }) {
       onRefresh={() => load()}
       busy={!!busy}
       onAck={canDo(device, "handleAlarms") ? ack : undefined}
+      filters={filters}
     >
       {next != null && (
         <button
@@ -244,9 +364,22 @@ function BleHistory({ device, ble }) {
 
 export default function HistoryTab({ device, ble, route }) {
   const t = useT();
+  const [g, setG] = useState(null);
+  const pages = !!device.rules?.features?.logPages;
+  const props = {
+    device,
+    g,
+    filters: pages && scopeOf(device, "activityLog") === "all" && (
+      <Filters g={g} onPick={setG} />
+    ),
+  };
   if (route !== "bluetooth" || ble.once || !canReadBleLog(device))
-    return <ServerHistory device={device} />;
-  if (ble.state === "on") return <BleHistory device={device} ble={ble} />;
+    return pages ? (
+      <PagedHistory key={g} {...props} />
+    ) : (
+      <ServerHistory device={device} />
+    );
+  if (ble.state === "on") return <BleHistory key={g} {...props} ble={ble} />;
   return (
     <p className="muted">{t("Connect over Bluetooth to see the activity.")}</p>
   );

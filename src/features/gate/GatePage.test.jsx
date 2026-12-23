@@ -1,7 +1,7 @@
 import { describe, test, expect, vi, beforeEach } from "vitest";
 import { screen, within, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { mockFetch, renderApp, device } from "../../test/utils";
+import { mockFetch, renderApp, device, people } from "../../test/utils";
 import { generatePin } from "./pin";
 import { emitServer } from "../../test/socketMock";
 
@@ -76,10 +76,13 @@ async function setup(rules = v25, extra = {}) {
   mockFetch({
     "GET /api/me": { name: "K" },
     "GET /api/devices/1": device({ status: "unlocked", rules }),
-    "GET /api/devices/1/residents": { residents },
+    "GET /api/devices/1/people": people(...residents),
     "GET /api/devices/1/guest-pins": guestPins,
-    "POST /api/devices/1/residents": record(201, { id: 9 }),
-    "PATCH /api/devices/1/residents/1": record(200, {}),
+    "POST /api/devices/1/people": record(201, { key: "r9", residentId: 9 }),
+    "PATCH /api/devices/1/people/r1": record(200, { key: "r1", residentId: 1 }),
+    "PUT /api/devices/1/people/r1/blocked": record(204),
+    "DELETE /api/devices/1/people/r1": record(204),
+    "POST /api/devices/1/people/r1/link": record(204),
     "POST /api/devices/1/residents/1/pins": record(201, {}),
     "POST /api/devices/1/residents/1/cards": record(201, {}),
     "POST /api/devices/1/residents/1/cards/learn": record(204),
@@ -127,7 +130,7 @@ describe("Gate page", () => {
       within(k).getByRole("button", { name: "Unblock" }),
     ).toBeInTheDocument();
     expect(
-      within(await resident("Flat 12, Mostafa")).getByText("No phone"),
+      within(await resident("Flat 12, Mostafa")).getByText(/No app, keypad only/),
     ).toBeInTheDocument();
   });
 
@@ -136,7 +139,7 @@ describe("Gate page", () => {
     await setup();
     await resident("Flat 12, Mostafa");
     await user.type(
-      screen.getByRole("searchbox", { name: "Search residents" }),
+      screen.getByRole("searchbox", { name: "Search people" }),
       "0101",
     );
     expect(
@@ -151,19 +154,16 @@ describe("Gate page", () => {
     const user = userEvent.setup();
     await setup();
     await user.click(
-      await screen.findByRole("button", { name: "+ Add resident" }),
+      await screen.findByRole("button", { name: "Add person" }),
     );
-    let dlg = screen.getByRole("dialog", { name: "Add resident" });
+    let dlg = screen.getByRole("dialog", { name: "Add person" });
     await user.type(within(dlg).getByLabelText(/Flat/), "21");
-    expect(
-      within(dlg).getByText(/call this flat with 21#/),
-    ).toBeInTheDocument();
     await user.type(within(dlg).getByLabelText("Full name"), "Test Person");
     await user.click(within(dlg).getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(sent).toContainEqual([
-        "POST /api/devices/1/residents",
-        { flat: "21", name: "Test Person" },
+        "POST /api/devices/1/people",
+        { role: "MEMBER", flat: "21", name: "Test Person" },
       ]),
     );
 
@@ -172,8 +172,70 @@ describe("Gate page", () => {
         name: "Edit",
       }),
     );
-    dlg = screen.getByRole("dialog", { name: "Edit resident" });
+    dlg = screen.getByRole("dialog", { name: "Edit person" });
     expect(within(dlg).getByLabelText("Full name")).toHaveValue("Mostafa");
+    await user.type(within(dlg).getByLabelText("Phone (optional)"), "010");
+    await user.click(within(dlg).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(sent).toContainEqual([
+        "PATCH /api/devices/1/people/r1",
+        { phone: "010" },
+      ]),
+    );
+  });
+
+  test("a new renter with a PIN: one form, then the PIN dialog; the matching account can be merged", async () => {
+    const user = userEvent.setup();
+    const shared = { role: "OWNER", gateId: 3, rules: v25 };
+    const list = people(
+      { ...residents[0], maybe: { key: "m7", name: "Mostafa Ali", email: "m@test.local" } },
+      { id: 4, flat: "9", name: "Rana", email: "r@test.local", app: true, endsAt: "2099-06-30T12:00:00Z" },
+    );
+    await setup(v25, {
+      "GET /api/devices/1": device(shared),
+      "GET /api/devices/1/people": list,
+    });
+    const rana = await resident("Flat 9, Rana");
+    expect(within(rana).getByText("Renter until 30 Jun")).toBeInTheDocument();
+    const m = await resident("Flat 12, Mostafa");
+    await user.click(within(m).getByRole("button", { name: "Merge" }));
+    let ask = await screen.findByRole("dialog", { name: "Are you sure?" });
+    await user.click(within(ask).getByRole("button", { name: "Merge" }));
+    await waitFor(() =>
+      expect(sent).toContainEqual(["POST /api/devices/1/people/r1/link", { with: "m7" }]),
+    );
+    await user.click(within(m).getByRole("button", { name: "Block" }));
+    await waitFor(() =>
+      expect(sent).toContainEqual(["PUT /api/devices/1/people/r1/blocked", { blocked: true }]),
+    );
+    await user.click(within(m).getByRole("button", { name: "Delete" }));
+    ask = await screen.findByRole("dialog", { name: "Are you sure?" });
+    await user.click(within(ask).getByRole("button", { name: "Delete" }));
+    await waitFor(() =>
+      expect(sent.map((x) => x[0])).toContain("DELETE /api/devices/1/people/r1"),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Add person" }));
+    const dlg = screen.getByRole("dialog", { name: "Add person" });
+    await user.selectOptions(within(dlg).getByLabelText("Role"), "Guard");
+    expect(within(dlg).getByLabelText(/^Email/)).toBeRequired();
+    expect(within(dlg).getByLabelText(/^Flat/)).not.toBeRequired();
+    await user.selectOptions(within(dlg).getByLabelText("Role"), "Renter");
+    await user.type(within(dlg).getByLabelText("Full name"), "Omar");
+    await user.type(within(dlg).getByLabelText(/^Flat/), "21");
+    await user.type(within(dlg).getByLabelText(/^Rent ends on/), "2099-01-01");
+    await user.type(within(dlg).getByLabelText(/^Email/), "omar@test.local");
+    await user.click(within(dlg).getByRole("button", { name: "+ PIN" }));
+    expect(
+      await screen.findByRole("dialog", { name: "New PIN for Omar" }),
+    ).toBeInTheDocument();
+    expect(sent.find((x) => x[0] === "POST /api/devices/1/people")[1]).toEqual({
+      role: "MEMBER",
+      name: "Omar",
+      email: "omar@test.local",
+      flat: "21",
+      endsAt: new Date("2099-01-01T23:59:59").toISOString(),
+    });
   });
 
   test("v25: PIN with duress checkbox", async () => {

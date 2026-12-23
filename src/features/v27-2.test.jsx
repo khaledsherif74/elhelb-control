@@ -1,6 +1,6 @@
 import { describe, test, expect, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
-import { mockFetch, renderApp, device, openGateSettings } from "../test/utils";
+import { mockFetch, renderApp, device, openGateSettings, people } from "../test/utils";
 
 vi.mock("socket.io-client", async () => ({
   io: (await import("../test/socketMock")).ioMock,
@@ -102,7 +102,7 @@ describe("v27.2", () => {
     expect(
       within(form).getByLabelText("Wait between openings (ms)"),
     ).toHaveAttribute("readonly");
-    form = await openGateSettings(user, "Alarms & sounds");
+    form = await openGateSettings(user, "Alarms and sounds");
     expect(
       within(form).getByText("Unlocked, nobody entered"),
     ).toBeInTheDocument();
@@ -110,44 +110,52 @@ describe("v27.2", () => {
 });
 
 describe("v27.2 roles and admin console", () => {
-  test("settings page: every section one under the other, the installer's after an Installer heading", async () => {
+  test("settings: App first, then the chosen gate; every gate page names its gate", async () => {
     const user = (await import("@testing-library/user-event")).default.setup();
-    mockFetch({
-      "GET /api/me": me,
-      "GET /api/devices": [device()],
-      "GET /api/devices/1": device({
+    const gate = (id, name) =>
+      device({
+        id,
+        name,
         firmware: "27.2",
         rules: rules272,
-        gateId: 3,
+        gateId: id,
         role: "INSTALLER",
         linked: true,
-      }),
-      "GET /api/devices/1/settings": keypad,
-      "GET /api/devices/1/log": [],
+      });
+    mockFetch({
+      "GET /api/me": me,
+      "GET /api/devices": [gate(1, "Main Gate"), gate(2, "Garage")],
+      "GET /api/devices/1": gate(1, "Main Gate"),
+      "GET /api/devices/2": gate(2, "Garage"),
+      "GET /api/devices/2/settings": keypad,
     });
     renderApp("/settings");
-    await screen.findByRole("region", { name: "Lock & door" });
-    const titles = [
-      ...document.querySelectorAll(".settings-block .section-title"),
-    ].map((h) => h.textContent);
-    expect(titles).toEqual([
-      "Cloud",
-      "Alarms & sounds",
-      "Device",
-      "Lock & door",
-      "Keypad & codes",
-    ]);
-    expect(
-      screen.getByRole("heading", { level: 2, name: "Installer" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("navigation", { name: "Settings sections" }),
-    ).toBeNull();
-    expect(screen.queryByRole("combobox", { name: "Gate" })).toBeNull();
-    let form = await openGateSettings(user, "Lock & door");
+    const pick = await screen.findByRole("combobox", { name: "Gate" });
+    await user.selectOptions(pick, "Garage");
+    const rows = () =>
+      screen
+        .getAllByRole("link")
+        .map((l) => l.getAttribute("href"))
+        .filter((h) => h.startsWith("/settings/"));
+    await vi.waitFor(() =>
+      expect(rows()).toEqual([
+        "/settings/general",
+        "/settings/notifications",
+        "/settings/gate/2/family",
+        "/settings/gate/2/lock",
+        "/settings/gate/2/alarms",
+        "/settings/gate/2/device",
+      ]),
+    );
+    const form = await openGateSettings(user, "Lock & door");
+    expect(screen.getByText("Garage")).toBeInTheDocument();
     expect(
       await within(form).findByRole("checkbox", { name: "Latch relay mode" }),
     ).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "Back" }));
+    expect(await screen.findByRole("combobox", { name: "Gate" })).toHaveValue(
+      "2",
+    );
   });
 
   const owned = (over = {}) =>
@@ -180,21 +188,19 @@ describe("v27.2 roles and admin console", () => {
       "GET /api/me": me,
       "GET /api/devices/1": owned(),
       "GET /api/devices/1/log": [],
-      "GET /api/devices/1/members": [
-        {
-          id: 1,
-          role: "OWNER",
-          name: "Khaled",
-          email: "k@test.local",
-          you: true,
-        },
-      ],
-      "POST /api/devices/1/members": async (req) => {
+      "GET /api/devices/1/people": people({
+        id: 1,
+        key: "m1",
+        residentId: null,
+        app: true,
+        role: "OWNER",
+        name: "Khaled",
+        email: "k@test.local",
+        you: true,
+      }),
+      "POST /api/devices/1/people": async (req) => {
         posted.push(await req.json());
-        return [
-          201,
-          { id: 2, role: "MEMBER", name: "Omar", email: "o@test.local" },
-        ];
+        return [201, { key: "m2", residentId: 2 }];
       },
     });
     renderApp("/devices/1");
@@ -202,15 +208,15 @@ describe("v27.2 roles and admin console", () => {
       await screen.findByRole("tab", { name: "Family & users" }),
     );
     expect(await screen.findByText("Khaled (you)")).toBeInTheDocument();
-    await user.type(
-      screen.getByLabelText("Their account email"),
-      "o@test.local",
-    );
-    await user.type(screen.getByLabelText("Flat"), "14");
     await user.click(screen.getByRole("button", { name: "Add person" }));
+    const dlg = screen.getByRole("dialog", { name: "Add person" });
+    await user.type(within(dlg).getByLabelText("Full name"), "Omar");
+    await user.type(within(dlg).getByLabelText("Flat"), "14");
+    await user.type(within(dlg).getByLabelText(/^Email/), "o@test.local");
+    await user.click(within(dlg).getByRole("button", { name: "Save" }));
     await vi.waitFor(() =>
       expect(posted).toEqual([
-        { email: "o@test.local", role: "MEMBER", flat: "14" },
+        { role: "MEMBER", name: "Omar", flat: "14", email: "o@test.local" },
       ]),
     );
   });
