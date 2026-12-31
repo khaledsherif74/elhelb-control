@@ -174,12 +174,14 @@ describe("Gate page", () => {
     );
     dlg = screen.getByRole("dialog", { name: "Edit person" });
     expect(within(dlg).getByLabelText("Full name")).toHaveValue("Mostafa");
-    await user.type(within(dlg).getByLabelText("Phone (optional)"), "010");
+    expect(within(dlg).getByLabelText("Country")).toHaveDisplayValue("Egypt (+20)");
+    await user.selectOptions(within(dlg).getByLabelText("Country"), "TR");
+    await user.type(within(dlg).getByLabelText("Phone (optional)"), "532 123 4567");
     await user.click(within(dlg).getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(sent).toContainEqual([
         "PATCH /api/devices/1/people/r1",
-        { phone: "010" },
+        { phone: "+905321234567" },
       ]),
     );
   });

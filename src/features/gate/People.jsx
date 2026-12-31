@@ -479,7 +479,9 @@ export default function People({ device }) {
       !n ||
       [p.name, p.flat, p.email, p.phone].some((v) =>
         (v ?? "").toLowerCase().includes(n),
-      );
+      ) ||
+      // 010… also finds +2010….
+      (/^0\d+$/.test(n) && !!p.phone?.includes(n.slice(1)));
     return list
       .filter((p) => !list.some((x) => x.key === p.familyOf))
       .map((p) => ({ p, kids: list.filter((x) => x.familyOf === p.key) }))

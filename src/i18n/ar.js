@@ -142,6 +142,11 @@ export default {
   "Letters, digits or -": "حروف أو أرقام أو -",
   "Visitors call this flat with {code} on the keypad.":
     "يتصل الزوار بهذه الشقة بكتابة {code} على لوحة المفاتيح.",
+  "Someone else on this gate already has this phone number": "رقم الهاتف هذا مسجّل لشخص آخر على هذه البوابة",
+  "Check the email address": "راجع البريد الإلكتروني",
+  "This phone number doesn't fit its country. Check the country and the digits": "رقم الهاتف لا يناسب دولته. راجع الدولة والأرقام",
+  "Mobile numbers: {n} digits after +{code}, like {example}": "أرقام الموبايل: {n} رقمًا بعد {code}+ مثل {example}",
+  "Country": "الدولة",
   "Phone (optional)": "الهاتف (اختياري)",
   "New PIN for {name}": "رمز جديد لـ {name}",
   "{min}-{max} digits. On the keypad: type the PIN, then #.":
@@ -585,7 +590,10 @@ export default {
   "Audit log": "سجل التدقيق",
   "How to add the gate": "طريقة إضافة البوابة",
   "Claim code": "كود المطالبة",
-  "On the sticker inside the gate's box.": "على الملصق داخل علبة البوابة.",
+  "New gate": "بوابة جديدة",
+  "Gate already on Wi-Fi": "البوابة متصلة بـ Wi-Fi بالفعل",
+  "Add it with the phone app": "أضفها من تطبيق الهاتف",
+  "Turn the gate on and stand next to it. Open the app on your phone and tap Add a gate: it finds the gate by itself.": "شغّل البوابة وقف بجانبها. افتح التطبيق على هاتفك واضغط «إضافة بوابة»: سيجدها التطبيق وحده.",
   "Briefly press the button inside the gate (under 2 seconds). The keypad beeps once.":
     "اضغط الزر داخل البوابة ضغطة قصيرة (أقل من ثانيتين). تصدر لوحة المفاتيح صفارة واحدة.",
   "Within 2 minutes, from the same Wi-Fi as the gate, tap Add.":
@@ -607,7 +615,6 @@ export default {
   Download: "تنزيل",
   "The backup holds every PIN. Keep the file somewhere safe.":
     "تحتوي النسخة الاحتياطية على كل الأرقام السرية. احفظ الملف في مكان آمن.",
-  "Gate button": "زر البوابة",
   "Address (dev)": "العنوان (للتطوير)",
   Resident: "ساكن",
   Claimed: "مُطالب بها",
@@ -788,7 +795,7 @@ export default {
   "Create the building management's account. They manage residents and PINs from here on.": "أنشئ حساب إدارة المبنى. ستدير السكان والأرقام السرية من الآن.",
   "Finish setup": "إنهاء الإعداد",
   "Flat (only if they live in the building)": "الشقة (فقط إن كان يسكن في المبنى)",
-  "Give the gate a name and building, then claim it with the claim code inside the enclosure, or press the controller's button once (short press) and choose Gate button.": "أعطِ البوابة اسمًا ومبنى، ثم سجّلها بكود التسجيل الموجود داخل العلبة، أو اضغط زر وحدة التحكم مرة واحدة (ضغطة قصيرة) واختر زر البوابة.",
+  "Add a new gate with the phone app. If the gate is already on Wi-Fi, press the controller's button once (short press), choose Gate already on Wi-Fi and give it a name and building.": "أضف البوابة الجديدة من تطبيق الهاتف. إذا كانت البوابة متصلة بشبكة Wi-Fi بالفعل، اضغط زر وحدة التحكم مرة واحدة (ضغطة قصيرة) واختر «البوابة متصلة بـ Wi-Fi بالفعل» ثم أعطها اسمًا ومبنى.",
   "Go back and fix each ✗ before you finish.": "ارجع وأصلح كل ✗ قبل الإنهاء.",
   "Handed over": "تم التسليم",
   "In setup": "قيد الإعداد",

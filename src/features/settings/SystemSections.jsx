@@ -146,10 +146,7 @@ function Bluetooth({ device, b }) {
           "Phones get access from the app: add the resident there. Phones don't pair with the gate.",
         )}
       </p>
-      {/* Installers and admins have their own section for these. */}
-      {!installerHere(device) && (
-        <BluButtons device={device} />
-      )}
+      {!installerHere(device) && <BluButtons device={device} />}
     </>
   );
 }

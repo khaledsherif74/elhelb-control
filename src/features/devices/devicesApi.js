@@ -27,10 +27,6 @@ const devicesApi = api.injectEndpoints({
       query: (body) => ({ url: "/devices", method: "POST", body }),
       invalidatesTags: ["Device", "Location"],
     }),
-    claimByCode: b.mutation({
-      query: (body) => ({ url: "/devices/claim", method: "POST", body }),
-      invalidatesTags: ["Device", "Location"],
-    }),
     claimByButton: b.mutation({
       query: (body) => ({ url: "/devices/claim/button", method: "POST", body }),
       invalidatesTags: ["Device", "Location"],
@@ -48,7 +44,6 @@ export const {
   useRenameLocationMutation,
   useDeleteLocationMutation,
   useAddDeviceMutation,
-  useClaimByCodeMutation,
   useClaimByButtonMutation,
   useOpenDeviceMutation,
 } = devicesApi;

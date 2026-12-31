@@ -4,6 +4,7 @@ import { useAddPersonMutation, useEditPersonMutation } from "./gateApi";
 import { errorMessage } from "../../app/api";
 import { canDo, isManager, scopeOf } from "./can";
 import { useT } from "../../i18n";
+import PhoneField from "./PhoneField";
 
 export const flatProps = (device, t) =>
   device?.rules?.features?.flatDigits
@@ -383,17 +384,14 @@ export default function PersonDialog({
             )}
           </label>
         )}
-        <label className="field">
-          {t("Phone (optional)")}
-          <input
-            value={f.phone}
-            onChange={set("phone")}
-            inputMode="tel"
-            maxLength={20}
-            autoComplete="off"
-            disabled={locked}
-          />
-        </label>
+        <PhoneField
+          value={f.phone}
+          onChange={(phone) => {
+            setProblem(null);
+            setF({ ...f, phone });
+          }}
+          disabled={locked}
+        />
         {(canDo(device, "credentials") || familyButton) && (
           <div className="field">
             {t("Also add")}

@@ -118,7 +118,6 @@ function SectionBody({ device, sections, extra }) {
       ))}
       {has("family") && <FamilyRules device={device} />}
       {has("blu") && <BluButtons device={device} installer title />}
-      {/* always mounted: unsaved edits survive switching sections */}
       <KeypadSettings key={device.id} device={device} sections={sections} />
       {has("time") && (
         <>

@@ -4,7 +4,6 @@ import {
   useAddDeviceMutation,
   useAddLocationMutation,
   useClaimByButtonMutation,
-  useClaimByCodeMutation,
   useGetLocationsQuery,
 } from "./devicesApi";
 import { errorMessage } from "../../app/api";
@@ -15,15 +14,14 @@ const empty = {
   name: "",
   locationId: "",
   newLocation: "",
-  code: "",
   url: "http://",
   username: "admin",
   password: "",
 };
 
 const MODES = [
-  ["code", "Claim code"],
-  ["button", "Gate button"],
+  ["new", "New gate"],
+  ["button", "Gate already on Wi-Fi"],
   ...(import.meta.env.DEV ? [["lan", "Address (dev)"]] : []),
 ];
 
@@ -36,21 +34,20 @@ export default function AddDeviceDialog({
   const { data: locations = [] } = useGetLocationsQuery();
   const [addLocation, locState] = useAddLocationMutation();
   const [addDevice, devState] = useAddDeviceMutation();
-  const [claimCode, codeState] = useClaimByCodeMutation();
   const [claimButton, buttonState] = useClaimByButtonMutation();
   const [form, setForm] = useState(empty);
-  const [mode, setMode] = useState("code");
+  const [mode, setMode] = useState("new");
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const t = useT();
   const locationId =
     form.locationId || (locations.length ? String(locations[0].id) : NEW);
-  const states = { code: codeState, button: buttonState, lan: devState };
-  const busy = locState.isLoading || states[mode].isLoading;
-  const error = states[mode].error || locState.error;
+  const states = { button: buttonState, lan: devState };
+  const busy = locState.isLoading || !!states[mode]?.isLoading;
+  const error = states[mode]?.error || locState.error;
 
   const close = () => {
     setForm(empty);
-    setMode("code");
+    setMode("new");
     Object.values(states).forEach((s) => s.reset());
     locState.reset();
     onClose?.();
@@ -65,9 +62,7 @@ export default function AddDeviceDialog({
           : Number(locationId);
       const base = { name: form.name, locationId: locId };
       let added;
-      if (mode === "code")
-        added = await claimCode({ ...base, code: form.code }).unwrap();
-      else if (mode === "button") added = await claimButton(base).unwrap();
+      if (mode === "button") added = await claimButton(base).unwrap();
       else
         added = await addDevice({
           ...base,
@@ -104,24 +99,17 @@ export default function AddDeviceDialog({
           </label>
         ))}
       </div>
-      {mode === "code" && (
-        <label className="field">
-          {t("Claim code")}
-          <input
-            value={form.code}
-            onChange={set("code")}
-            placeholder="K7M3-PQ9XRT"
-            required
-            minLength={6}
-            maxLength={20}
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-          />
-          <span className="hint">
-            {t("On the sticker inside the gate's box.")}
-          </span>
-        </label>
+      {mode === "new" && (
+        <>
+          <p>
+            <strong>{t("Add it with the phone app")}</strong>
+          </p>
+          <p>
+            {t(
+              "Turn the gate on and stand next to it. Open the app on your phone and tap Add a gate: it finds the gate by itself.",
+            )}
+          </p>
+        </>
       )}
       {mode === "button" && (
         <ol className="steps">
@@ -135,38 +123,42 @@ export default function AddDeviceDialog({
           </li>
         </ol>
       )}
-      <label className="field">
-        {t("Name")}
-        <input
-          value={form.name}
-          onChange={set("name")}
-          placeholder="Main Gate"
-          required
-          maxLength={60}
-        />
-      </label>
-      <label className="field">
-        {t("Location")}
-        <select value={locationId} onChange={set("locationId")}>
-          {locations.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name}
-            </option>
-          ))}
-          <option value={NEW}>{t("New location…")}</option>
-        </select>
-      </label>
-      {locationId === NEW && (
-        <label className="field">
-          {t("New location name")}
-          <input
-            value={form.newLocation}
-            onChange={set("newLocation")}
-            placeholder="Alex"
-            required
-            maxLength={60}
-          />
-        </label>
+      {mode !== "new" && (
+        <>
+          <label className="field">
+            {t("Name")}
+            <input
+              value={form.name}
+              onChange={set("name")}
+              placeholder="Main Gate"
+              required
+              maxLength={60}
+            />
+          </label>
+          <label className="field">
+            {t("Location")}
+            <select value={locationId} onChange={set("locationId")}>
+              {locations.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+              <option value={NEW}>{t("New location…")}</option>
+            </select>
+          </label>
+          {locationId === NEW && (
+            <label className="field">
+              {t("New location name")}
+              <input
+                value={form.newLocation}
+                onChange={set("newLocation")}
+                placeholder="Alex"
+                required
+                maxLength={60}
+              />
+            </label>
+          )}
+        </>
       )}
       {mode === "lan" && (
         <>
@@ -209,17 +201,21 @@ export default function AddDeviceDialog({
         </p>
       )}
       {inline ? (
-        <button className="btn btn-primary btn-lg" disabled={busy}>
-          {busy ? t("Claiming…") : t("Claim")}
-        </button>
+        mode !== "new" && (
+          <button className="btn btn-primary btn-lg" disabled={busy}>
+            {busy ? t("Claiming…") : t("Claim")}
+          </button>
+        )
       ) : (
         <div className="dialog-actions">
           <button type="button" className="btn btn-outline" onClick={close}>
-            {t("Cancel")}
+            {mode === "new" ? t("Close") : t("Cancel")}
           </button>
-          <button className="btn btn-primary" disabled={busy}>
-            {busy ? t("Adding…") : t("Add")}
-          </button>
+          {mode !== "new" && (
+            <button className="btn btn-primary" disabled={busy}>
+              {busy ? t("Adding…") : t("Add")}
+            </button>
+          )}
         </div>
       )}
     </form>

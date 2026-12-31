@@ -65,7 +65,6 @@ export default function AdminGate() {
             </div>
             <GateState g={g} />
           </div>
-          {/* an unclaimed gate has no tabs: Details, then Installer settings below */}
           {!device && (
             <div className="stack">
               <Details g={g} />

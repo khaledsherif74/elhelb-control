@@ -325,7 +325,7 @@ function ClaimStep({ onClaimed }) {
       </div>
       <p>
         {t(
-          "Give the gate a name and building, then claim it with the claim code inside the enclosure, or press the controller's button once (short press) and choose Gate button.",
+          "Add a new gate with the phone app. If the gate is already on Wi-Fi, press the controller's button once (short press), choose Gate already on Wi-Fi and give it a name and building.",
         )}
       </p>
       <AddDeviceDialog inline onAdded={onClaimed} />

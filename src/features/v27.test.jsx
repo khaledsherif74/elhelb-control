@@ -35,14 +35,14 @@ const keypad = {
 };
 
 describe("v27", () => {
-  test("Add device by claim code: code, name and location", async () => {
+  test("Add device: a new gate is for the phone app, the button adds one already on Wi-Fi", async () => {
     const user = userEvent.setup();
     const posted = [];
     mockFetch({
       "GET /api/devices": [],
       "GET /api/locations": [{ id: 1, name: "Alex" }],
       "GET /api/me": me,
-      "POST /api/devices/claim": async (req) => {
+      "POST /api/devices/claim/button": async (req) => {
         posted.push(await req.json());
         return [201, device({ id: 7, gateId: 3, role: "OWNER" })];
       },
@@ -51,10 +51,13 @@ describe("v27", () => {
     await user.click((await screen.findAllByRole("button", { name: "Add device" }))[0]);
     const dlg = screen.getByRole("dialog", { name: "Add device" });
     expect(within(dlg).queryByLabelText("Web password")).toBeNull();
-    await user.type(within(dlg).getByRole("textbox", { name: /Claim code/ }), "k7m3-pq9xrt");
+    expect(within(dlg).getByText("Add it with the phone app")).toBeInTheDocument();
+    expect(within(dlg).queryByText("Claim code")).toBeNull();
+    expect(within(dlg).queryByRole("button", { name: "Add" })).toBeNull();
+    await user.click(within(dlg).getByRole("radio", { name: "Gate already on Wi-Fi" }));
     await user.type(within(dlg).getByLabelText("Name"), "Back Gate");
     await user.click(within(dlg).getByRole("button", { name: "Add" }));
-    await waitFor(() => expect(posted).toEqual([{ code: "k7m3-pq9xrt", name: "Back Gate", locationId: 1 }]));
+    await waitFor(() => expect(posted).toEqual([{ name: "Back Gate", locationId: 1 }]));
   });
 
   test("gate page: door sensor fault warning and cloud link in the header", async () => {
