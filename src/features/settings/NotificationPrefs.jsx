@@ -5,6 +5,9 @@ import {
 import { useT } from "../../i18n";
 
 const EVENT = {
+  userOpened: "Someone opened the gate",
+  doorOpened: "Door opened",
+  doorClosed: "Door closed",
   doorForced: "Door forced",
   doorLeftOpen: "Door left open",
   unlockedNobody: "Unlocked, nobody entered",

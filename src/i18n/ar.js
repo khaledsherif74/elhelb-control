@@ -1284,4 +1284,7 @@ export default {
   "Open button, language, connection": "زر الفتح واللغة والاتصال",
   ", then ": "، ثم ",
   "Local shows only where the server can reach the gate on its own network.": "يظهر المحلي فقط عندما يصل الخادم إلى البوابة على شبكتها.",
+  "Someone opened the gate": "شخص فتح البوابة",
+  "Door opened": "فُتح الباب",
+  "Door closed": "أُغلق الباب",
 };
