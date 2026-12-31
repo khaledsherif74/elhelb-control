@@ -1107,6 +1107,7 @@ button {
   border-bottom: 0;
 }
 .list-row.unread {
+  cursor: pointer;
   background: color-mix(in srgb, var(--primary-soft) 45%, var(--card));
 }
 .list-icon {

@@ -115,7 +115,7 @@ export default function AddDeviceDialog({
         <ol className="steps">
           <li>
             {t(
-              "Briefly press the button inside the gate (under 2 seconds). The keypad beeps once.",
+              "Ask your installer to press the small button on the controller, in the gate's electrical box, for less than 2 seconds. The keypad beeps once. Don't open the box yourself: it can have 220 V inside.",
             )}
           </li>
           <li>

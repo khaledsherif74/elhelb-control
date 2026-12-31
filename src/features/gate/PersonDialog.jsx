@@ -5,6 +5,7 @@ import { errorMessage } from "../../app/api";
 import { canDo, isManager, scopeOf } from "./can";
 import { useT } from "../../i18n";
 import PhoneField from "./PhoneField";
+import { phoneFits } from "./phoneNumber";
 
 export const flatProps = (device, t) =>
   device?.rules?.features?.flatDigits
@@ -162,6 +163,8 @@ export default function PersonDialog({
   const save = async (then, head = null) => {
     if (then && !flat)
       return setProblem("A PIN or card needs a flat. Type the flat first.");
+    if (f.phone !== (person?.phone ?? "") && !phoneFits(f.phone))
+      return setProblem("This phone number doesn't fit its country. Check the country and the digits");
     const all = {
       role: ROLE[f.kind],
       name: f.name.trim(),
@@ -209,6 +212,7 @@ export default function PersonDialog({
     if (form.current.reportValidity()) save(kind);
   };
 
+  const addsCodes = canDo(device, "credentials") && !person?.residentId;
   const familyButton =
     !person && home && mayAddFamily(device, { role: "MEMBER", flat: "?" });
 
@@ -392,12 +396,12 @@ export default function PersonDialog({
           }}
           disabled={locked}
         />
-        {(canDo(device, "credentials") || familyButton) && (
+        {(addsCodes || familyButton) && (
           <div className="field">
             {t("Also add")}
             <div className="person-actions">
               {[
-                ...(canDo(device, "credentials")
+                ...(addsCodes
                   ? [
                       ["pin", "+ PIN"],
                       ["card", "+ Card"],

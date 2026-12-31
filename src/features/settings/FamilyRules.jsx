@@ -73,6 +73,15 @@ export default function FamilyRules({ device }) {
       <p className="group-foot muted">
         {t("A renter has the same limit for their own family.")}
       </p>
+      <h3 className="group-title">{t("PINs and cards")}</h3>
+      <div className="group">
+        {toggle("residentCodes", "Residents can add PINs and cards")}
+        {toggle("renterCodes", "Renters can add PINs and cards")}
+        {number("codeMax", "Most PINs and cards per person", 1)}
+      </div>
+      <p className="group-foot muted">
+        {t("Only for their own flat. Family members can't add any, and you have no limit.")}
+      </p>
       <h3 className="group-title">{t("Guests")}</h3>
       <div className="group">
         {toggle("guestsAllowed", "Guest PINs allowed")}

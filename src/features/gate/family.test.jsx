@@ -9,7 +9,7 @@ vi.mock("socket.io-client", async () => ({
 
 const me = { name: "K", email: "k@test.local" };
 const rules = { pinLength: { min: 4, max: 8 }, features: {} };
-const limits = { familyMax: 5, guestMax: 5, guestHours: 168 };
+const limits = { familyMax: 5, guestMax: 5, guestHours: 168, codeMax: 5 };
 const khaled = {
   id: 1,
   key: "m1",

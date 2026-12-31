@@ -197,7 +197,7 @@ function DeleteDialog({ open, onClose }) {
       >
         <p>
           {t(
-            "This removes your account, locations and devices from the app. Residents, PINs and cards stay on the devices.",
+            "This deletes your account, and your own PINs and cards stop working. The other people on your gates stay.",
           )}
         </p>
         <label className="field">

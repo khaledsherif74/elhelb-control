@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useT } from "../../i18n";
 import { useSettings } from "../../features/settings/useSettings";
-import { COUNTRIES, digitsOf, joinPhone, splitPhone } from "./phoneNumber";
+import { COUNTRIES, joinPhone, maxDigits, splitPhone, typedPhone } from "./phoneNumber";
 
 export default function PhoneField({ value, onChange, disabled }) {
   const t = useT();
@@ -28,7 +28,7 @@ export default function PhoneField({ value, onChange, disabled }) {
           aria-label={t("Country")}
           value={country.iso}
           onChange={(e) =>
-            change({ country: COUNTRIES.find((c) => c.iso === e.target.value), digits })
+            change(typedPhone(digits, COUNTRIES.find((c) => c.iso === e.target.value)))
           }
           disabled={disabled}
         >
@@ -42,13 +42,10 @@ export default function PhoneField({ value, onChange, disabled }) {
           aria-label={t("Phone (optional)")}
           dir="ltr"
           value={digits}
-          onChange={({ target: { value: text } }) =>
-            change(
-              /^\s*(\+|00)\d/.test(text) ? splitPhone(text) : { country, digits: digitsOf(text) },
-            )
-          }
+          onChange={(e) => change(typedPhone(e.target.value, country))}
           inputMode="tel"
-          maxLength={20}
+          // Room for a pasted +20 10…, until the number is complete.
+          maxLength={digits.length < maxDigits(country) ? 20 : digits.length}
           autoComplete="off"
           disabled={disabled}
         />

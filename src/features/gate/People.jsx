@@ -30,7 +30,7 @@ const credLabel = (c, t) =>
     { v: c.value },
   ) + (c.label ? ` · ${c.label}` : "");
 
-function Credential({ deviceId, c }) {
+function Credential({ deviceId, c, may }) {
   const [setPaused, pauseState] = useSetCredentialPausedMutation();
   const [remove, removeState] = useRemoveCredentialMutation();
   const t = useT();
@@ -41,51 +41,57 @@ function Credential({ deviceId, c }) {
       {label}
       {c.short && <span className="cred-warn">{t("too short")}</span>}
       {c.paused && <span className="sr-only"> {t("(paused)")}</span>}
-      <button
-        className="icon-btn"
-        aria-label={t(c.paused ? "Resume {label}" : "Pause {label}", { label })}
-        disabled={pauseState.isLoading}
-        onClick={() =>
-          setPaused({ deviceId, credentialId: c.id, paused: !c.paused })
-        }
-      >
-        <svg
-          width="12"
-          height="12"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3"
-          strokeLinecap="round"
-          aria-hidden="true"
-        >
-          <path d={c.paused ? "M7 5l12 7-12 7z" : "M9 5v14M15 5v14"} />
-        </svg>
-      </button>
-      <button
-        className="icon-btn"
-        aria-label={t("Remove {label}", { label })}
-        disabled={removeState.isLoading}
-        onClick={async () =>
-          (await confirmAction(
-            t("Remove {label}? It stops working on the keypad.", { label }),
-            { danger: true, confirmLabel: t("Remove") },
-          )) && remove({ deviceId, credentialId: c.id })
-        }
-      >
-        <svg
-          width="12"
-          height="12"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3"
-          strokeLinecap="round"
-          aria-hidden="true"
-        >
-          <path d="M6 6l12 12M18 6 6 18" />
-        </svg>
-      </button>
+      {may && (
+        <>
+          <button
+            className="icon-btn"
+            aria-label={t(c.paused ? "Resume {label}" : "Pause {label}", {
+              label,
+            })}
+            disabled={pauseState.isLoading}
+            onClick={() =>
+              setPaused({ deviceId, credentialId: c.id, paused: !c.paused })
+            }
+          >
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="3"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d={c.paused ? "M7 5l12 7-12 7z" : "M9 5v14M15 5v14"} />
+            </svg>
+          </button>
+          <button
+            className="icon-btn"
+            aria-label={t("Remove {label}", { label })}
+            disabled={removeState.isLoading}
+            onClick={async () =>
+              (await confirmAction(
+                t("Remove {label}? It stops working on the keypad.", { label }),
+                { danger: true, confirmLabel: t("Remove") },
+              )) && remove({ deviceId, credentialId: c.id })
+            }
+          >
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="3"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </>
+      )}
     </span>
   );
 }
@@ -163,14 +169,19 @@ function PersonCard({ device, p, kids = [], me, onDialog }) {
       (scopeOf(device, "extendRenter") === "own" &&
         String(p.flat) === String(device.flat)));
   const mine = !!p.familyOf && p.familyOf === me && canDo(device, "addFamily");
+  // A renter's family always has the renter's end date: nothing to edit there.
   const canEdit =
-    !p.you && (manager || all("editResidents") || renterOf || mine);
+    !p.you &&
+    (manager || all("editResidents") || (renterOf && !p.family) || mine);
   const canBlock =
     !p.you && all("blockResidents") && (p.role === "MEMBER" || manager);
   const canDelete =
     !p.you &&
     (!p.memberId || manager || renterOf || mine) &&
     (!p.residentId || all("deleteResidents") || renterOf || mine);
+  const { codeMax } = device.limits ?? {};
+  const full =
+    scopeOf(device, "credentials") === "own" && p.credentials.length >= codeMax;
   const keypad = (kind) => onDialog(p.residentId ? kind : "edit", p);
 
   const askLink = async () =>
@@ -237,7 +248,12 @@ function PersonCard({ device, p, kids = [], me, onDialog }) {
       {p.credentials.length > 0 && (
         <div className="creds">
           {p.credentials.map((c) => (
-            <Credential key={c.id} deviceId={device.id} c={c} />
+            <Credential
+              key={c.id}
+              deviceId={device.id}
+              c={c}
+              may={canDo(device, "credentials")}
+            />
           ))}
         </div>
       )}
@@ -275,7 +291,18 @@ function PersonCard({ device, p, kids = [], me, onDialog }) {
       )}
 
       <div className="person-actions">
-        {canDo(device, "credentials") && (p.residentId || canEdit) && (
+        {canDo(device, "credentials") && full && (
+          <span className="muted small">
+            {t(
+              "{n} of {max} PINs and cards. The building manager sets this limit.",
+              {
+                n: p.credentials.length,
+                max: codeMax,
+              },
+            )}
+          </span>
+        )}
+        {canDo(device, "credentials") && !full && (p.residentId || canEdit) && (
           <>
             <button
               className="btn btn-sm btn-outline primary-text"

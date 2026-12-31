@@ -225,8 +225,7 @@ export default {
   Done: "تم",
   "Delete account": "حذف الحساب",
   "Deleting…": "جارٍ الحذف…",
-  "This removes your account, locations and devices from the app. Residents, PINs and cards stay on the devices.":
-    "سيؤدي هذا إلى حذف حسابك ومواقعك وأجهزتك من التطبيق. يبقى السكان والرموز والكروت على الأجهزة.",
+  "This deletes your account, and your own PINs and cards stop working. The other people on your gates stay.": "سيتم حذف حسابك وتتوقف أرقام PIN والبطاقات الخاصة بك. يبقى باقي الأشخاص على بواباتك.",
 
   // App settings
   "How the Open button works": "طريقة عمل زر الفتح",
@@ -594,8 +593,7 @@ export default {
   "Gate already on Wi-Fi": "البوابة متصلة بـ Wi-Fi بالفعل",
   "Add it with the phone app": "أضفها من تطبيق الهاتف",
   "Turn the gate on and stand next to it. Open the app on your phone and tap Add a gate: it finds the gate by itself.": "شغّل البوابة وقف بجانبها. افتح التطبيق على هاتفك واضغط «إضافة بوابة»: سيجدها التطبيق وحده.",
-  "Briefly press the button inside the gate (under 2 seconds). The keypad beeps once.":
-    "اضغط الزر داخل البوابة ضغطة قصيرة (أقل من ثانيتين). تصدر لوحة المفاتيح صفارة واحدة.",
+  "Ask your installer to press the small button on the controller, in the gate's electrical box, for less than 2 seconds. The keypad beeps once. Don't open the box yourself: it can have 220 V inside.": "اطلب من الفني الضغط على الزر الصغير الموجود على وحدة التحكم داخل صندوق كهرباء البوابة لأقل من ثانيتين. تصدر لوحة المفاتيح صفيرًا مرة واحدة. لا تفتح الصندوق بنفسك: قد يكون بداخله 220 فولت.",
   "Within 2 minutes, from the same Wi-Fi as the gate, tap Add.":
     "خلال دقيقتين، ومن نفس شبكة الواي فاي التي عليها البوابة، اضغط إضافة.",
   "Adding…": "جارٍ الإضافة…",
@@ -1218,6 +1216,12 @@ export default {
   "Can invite guests": "يمكنهم دعوة الضيوف",
   "Can see the flat's history": "يمكنهم رؤية سجل الشقة",
   "Most family members per flat": "أقصى عدد لأفراد العائلة في الشقة",
+  "Residents can add PINs and cards": "يمكن للسكان إضافة أرقام PIN وبطاقات",
+  "Renters can add PINs and cards": "يمكن للمستأجرين إضافة أرقام PIN وبطاقات",
+  "Most PINs and cards per person": "أقصى عدد لأرقام PIN والبطاقات لكل شخص",
+  "Only for their own flat. Family members can't add any, and you have no limit.": "لشقتهم فقط. لا يمكن لأفراد العائلة إضافة أي منها، وليس لك حد أقصى.",
+  "{n} of {max} PINs and cards. The building manager sets this limit.": "{n} من {max} من أرقام PIN والبطاقات. يحدد مدير المبنى هذا الحد.",
+  "This person already has the most PINs and cards allowed": "لدى هذا الشخص أقصى عدد مسموح من أرقام PIN والبطاقات",
   "A renter has the same limit for their own family.": "للمستأجر نفس الحد لعائلته.",
   "Guests": "الضيوف",
   "Guest PINs allowed": "السماح برموز الضيوف",

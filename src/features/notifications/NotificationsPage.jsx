@@ -7,6 +7,8 @@ import {
   useMarkReadMutation,
 } from "./notificationsApi";
 import { errorMessage } from "../../app/api";
+import { useGetDevicesQuery } from "../devices/devicesApi";
+import { canDo } from "../gate/can";
 import { useT } from "../../i18n";
 import BackLink from "../../components/BackLink";
 
@@ -55,7 +57,7 @@ const bodyOf = (n, t) =>
     ? t("{device} lost connection", { device: n.device.name })
     : n.body;
 
-function Row({ n }) {
+function Row({ n, device }) {
   const t = useT();
   const [markRead] = useMarkReadMutation();
   const [ack, ackState] = useAckAlarmMutation();
@@ -63,10 +65,14 @@ function Row({ n }) {
   const [icon, path] = ICONS[n.type];
   const unread = !n.readAt;
   const error = ackState.error || answerState.error;
+  const may = (perm) => !n.handledAt && !!device && canDo(device, perm);
   const busy = ackState.isLoading || answerState.isLoading;
 
   return (
-    <li className={`list-row${unread ? " unread" : ""}`}>
+    <li
+      className={`list-row${unread ? " unread" : ""}`}
+      onClick={(e) => unread && !e.target.closest("button") && markRead(n.id)}
+    >
       <span className={`list-icon ${icon}`} aria-hidden="true">
         <svg
           width="20"
@@ -94,7 +100,7 @@ function Row({ n }) {
         )}
       </div>
       <div className="row-actions wrap">
-        {n.type === "ALARM" && !n.handledAt && (
+        {n.type === "ALARM" && may("handleAlarms") && (
           <button
             className="btn btn-sm btn-outline"
             disabled={busy}
@@ -103,7 +109,7 @@ function Row({ n }) {
             {t("Acknowledge")}
           </button>
         )}
-        {n.type === "CALL" && !n.handledAt && (
+        {n.type === "CALL" && may("answerCalls") && (
           <>
             <button
               className="btn btn-sm btn-primary"
@@ -126,7 +132,7 @@ function Row({ n }) {
             {t(n.type === "CALL" ? "Answered" : "Acknowledged")}
           </span>
         )}
-        {unread && n.type === "OFFLINE" && (
+        {unread && (
           <button
             className="btn btn-sm btn-outline"
             onClick={() => markRead(n.id)}
@@ -146,6 +152,7 @@ export default function NotificationsPage() {
   const { data, isLoading, error } = useGetNotificationsQuery(
     filter === "all" ? {} : { type: filter },
   );
+  const { data: devices = [] } = useGetDevicesQuery();
   const [markAll, markAllState] = useMarkAllReadMutation();
 
   const groups = useMemo(() => {
@@ -209,7 +216,11 @@ export default function NotificationsPage() {
           <h2 className="day">{g.day}</h2>
           <ul className="list" role="list">
             {g.items.map((n) => (
-              <Row key={n.id} n={n} />
+              <Row
+                key={n.id}
+                n={n}
+                device={devices.find((d) => d.id === n.device.id)}
+              />
             ))}
           </ul>
         </div>

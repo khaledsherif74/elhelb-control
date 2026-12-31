@@ -136,6 +136,28 @@ describe("notifications", () => {
     expect(screen.getByText("Garden Gate lost connection")).toBeInTheDocument();
   });
 
+  test("a click on a notification marks it read; without the right there is no Acknowledge", async () => {
+    const user = userEvent.setup();
+    setup({
+      handlers: {
+        "GET /api/devices": [device({ role: "MEMBER", can: {} })],
+        "POST /api/notifications/1/read": (_, body) => {
+          sent.push(["POST /api/notifications/1/read", body]);
+          return [204];
+        },
+      },
+    });
+    renderApp("/notifications");
+    const alarm = (await screen.findByText("Tamper alarm")).closest("li");
+    expect(
+      within(alarm).queryByRole("button", { name: "Acknowledge" }),
+    ).toBeNull();
+    await user.click(within(alarm).getByText("Tamper alarm"));
+    await waitFor(() =>
+      expect(sent.map((x) => x[0])).toContain("POST /api/notifications/1/read"),
+    );
+  });
+
   test("filters and mark all read", async () => {
     const user = userEvent.setup();
     setup();
